@@ -1,156 +1,411 @@
-mod terrain_mesh;
 
-use bevy::input::mouse::AccumulatedMouseMotion;
+#![allow(non_camel_case_types)]
+#![allow(non_upper_case_globals)]
+
+use bevy::input::keyboard::KeyboardInput;
+use bevy::input::mouse::{MouseScrollUnit,MouseWheel};
 use bevy::prelude::*;
-use bevy::window::{CursorGrabMode, CursorOptions};
-use sim::player::{Player, PlayerInput, PlayerParams};
-use sim::terrain::{demo_height, HeightGrid};
 
-/// true — ровный пол, false — холмы (коллизия работает на обоих)
-const FLAT_WORLD: bool = true;
-const EYE_HEIGHT: f32 = 1.7; // камера над ногами, метров
-const MOUSE_SENS: f32 = 0.002; // радиан на пиксель
+const _logo:&str=r#"oooo                   .o8                           .             o8o            oooo   o8o           version 0.1
+`888'                  "888                         .o8             `"'            `888   `"'                       
+ 888  ooo. .oo.    .oooo888  oooo  oooo   .oooo.o .o888oo oooo d8b oooo   .oooo.    888  oooo    oooooooo  .ooooo.  
+ 888  `888P"Y88b  d88' `888  `888  `888  d88(  "8   888   `888""8P `888  `P  )88b   888  `888   d'""7d8P  d88' `88b 
+ 888   888   888  888   888   888   888  `"Y88b.    888    888      888   .oP"888   888   888     .d8P'   888ooo888 
+ 888   888   888  888   888   888   888  o.  )88b   888 .  888      888  d8(  888   888   888   .d8P'  .P 888    .o 
+o888o o888o o888o `Y8bod88P"  `V88V"V8P' 8""888P'   "888" d888b    o888o `Y888""8o o888o o888o d8888888P  `Y8bod8P`
+==================================================================================================================="#;
 
-#[derive(States, Default, Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum AppState {
-    #[default]
-    InGame,
-    Menu,
-}
+const _disclaimer:&str="DISCLAIMER: This game is in the prototype stage and may be unfinished. It is not suitable for people with epilepsy,\nmay not appeal to everyone, and contains scenes of violence, drug use, disturbing content, etc.";
 
-/// Данные земли, чтобы игрок мог спрашивать «какая тут высота»
+const _green:Color=Color::srgb(0.25,1.0,0.35);
+
 #[derive(Resource)]
-struct WorldHeights(HeightGrid);
-
-/// Камера игрока: тело из sim + углы взгляда
-#[derive(Component)]
-struct PlayerCam {
-    body: Player,
-    yaw: f32,
-    pitch: f32,
+struct terminalstate{
+    _history:Vec<String>,
+    _input:String,
+    _command_history:Vec<String>,
+    _history_index:usize,
+    _intro:Vec<char>,
+    _shown_chars:usize,
+    _animation_accumulator:f32,
+    _animation_done:bool,
+    _follow_bottom:bool,
+    _active:bool,
 }
 
-fn main() {
+#[derive(Component)]
+struct outputtext;
+
+#[derive(Component)]
+struct prompttext;
+
+#[derive(Component)]
+struct historyviewport;
+
+#[derive(Component)]
+struct terminalroot;
+
+fn main(){
     App::new()
-        .add_plugins(DefaultPlugins)
-        .init_state::<AppState>()
-        .add_systems(OnEnter(AppState::InGame), (spawn_world, grab_cursor))
-        .add_systems(OnEnter(AppState::Menu), (spawn_menu_camera, release_cursor))
-        .add_systems(Update, player_update.run_if(in_state(AppState::InGame)))
-        .add_systems(Update, switch_state)
+        .add_plugins(DefaultPlugins.set(WindowPlugin{
+            primary_window:Some(Window{
+                title:"Industrialize".to_string(),
+                resolution:(1280,720).into(),
+                resizable:true,
+                ..default()
+            }),
+            ..default()
+        }))
+        .insert_resource(terminalstate{
+            _history:Vec::new(),
+            _input:String::new(),
+            _command_history:Vec::new(),
+            _history_index:0,
+            _intro:Vec::new(),
+            _shown_chars:0,
+            _animation_accumulator:0.0,
+            _animation_done:false,
+            _follow_bottom:true,
+            _active:true,
+        })
+        .add_systems(Startup,setup_terminal)
+        .add_systems(Update,(
+            terminal_keyboard,
+            update_terminal,
+            scroll_terminal,
+        ).chain())
         .run();
 }
 
-fn spawn_world(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    // 257×257 точек по 1 м = мир 256×256 м
-    let grid = if FLAT_WORLD {
-        HeightGrid::from_fn(257, 1.0, |_, _| 0.0)
-    } else {
-        HeightGrid::from_fn(257, 1.0, demo_height)
-    };
+fn setup_terminal(
+    mut _commands:Commands,
+    _asset_server:Res<AssetServer>,
+    mut _state:ResMut<terminalstate>,
+){
+    let _font:Handle<Font>=_asset_server.load("fonts/Iosevka.ttc");
 
-    let center = grid.extent() / 2.0;
-    // появляемся на 5 м над землёй и сразу падаем: видно, что гравитация работает
-    let spawn = [center, grid.height_at(center, center) + 5.0, center];
-    let mesh = meshes.add(terrain_mesh::build_mesh(&grid));
+    _state._intro=format!(
+        "{}\n{}\nType HELP to see available commands.\n",
+        _logo,
+        _disclaimer
+    ).chars().collect();
 
-    commands.spawn((
-        Mesh3d(mesh),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            perceptual_roughness: 0.95,
-            ..default()
-        })),
-        DespawnOnExit(AppState::InGame),
-    ));
+    _commands.spawn(Camera2d);
 
-    commands.spawn((
-        DirectionalLight {
-            shadow_maps_enabled: true,
+    _commands.spawn((
+        Node{
+            width:percent(100),
+            height:percent(100),
+            position_type:PositionType::Absolute,
+            left:px(0),
+            top:px(0),
+            overflow:Overflow::clip(),
             ..default()
         },
-        Transform::from_xyz(center + 40.0, 120.0, center + 20.0)
-            .looking_at(Vec3::new(center, 0.0, center), Vec3::Y),
-        DespawnOnExit(AppState::InGame),
-    ));
-
-    commands.spawn((
-        Camera3d::default(),
-        Transform::from_translation(Vec3::from(spawn) + Vec3::Y * EYE_HEIGHT),
-        PlayerCam { body: Player::new(spawn), yaw: 0.0, pitch: 0.0 },
-        DespawnOnExit(AppState::InGame),
-    ));
-
-    commands.insert_resource(WorldHeights(grid));
-}
-
-fn spawn_menu_camera(mut commands: Commands) {
-    commands.spawn((Camera2d, DespawnOnExit(AppState::Menu)));
-}
-
-fn grab_cursor(mut cursor: Single<&mut CursorOptions>) {
-    cursor.grab_mode = CursorGrabMode::Locked;
-    cursor.visible = false;
-}
-
-fn release_cursor(mut cursor: Single<&mut CursorOptions>) {
-    cursor.grab_mode = CursorGrabMode::None;
-    cursor.visible = true;
-}
-
-/// Esc: выйти из мира в пустое меню и обратно (мир при возврате создаётся заново).
-fn switch_state(
-    keys: Res<ButtonInput<KeyCode>>,
-    state: Res<State<AppState>>,
-    mut next: ResMut<NextState<AppState>>,
-) {
-    if keys.just_pressed(KeyCode::Escape) {
-        next.set(match state.get() {
-            AppState::InGame => AppState::Menu,
-            AppState::Menu => AppState::InGame,
+        BackgroundColor(Color::srgb(0.005,0.012,0.006)),
+        terminalroot,
+    )).with_children(|_root|{
+        _root.spawn((
+            Node{
+                position_type:PositionType::Absolute,
+                left:px(18),
+                right:px(18),
+                top:px(18),
+                bottom:px(56),
+                min_width:px(0),
+                min_height:px(0),
+                overflow:Overflow::scroll_y(),
+                flex_direction:FlexDirection::Column,
+                align_items:AlignItems::Stretch,
+                ..default()
+            },
+            ScrollPosition::default(),
+            BackgroundColor(Color::NONE),
+            historyviewport,
+        )).with_children(|_viewport|{
+            _viewport.spawn((
+                Node{
+                    width:percent(100),
+                    min_width:px(0),
+                    flex_direction:FlexDirection::Column,
+                    flex_shrink:0.0,
+                    align_items:AlignItems::Stretch,
+                    ..default()
+                },
+                Text::new(""),
+                TextFont{
+                    font:FontSource::Handle(_font.clone()),
+                    font_size:FontSize::Px(13.0),
+                    ..default()
+                },
+                TextColor(_green),
+                TextLayout::new(Justify::Left,LineBreak::WordBoundary),
+                Pickable::IGNORE,
+                outputtext,
+            ));
         });
+
+        _root.spawn((
+            Node{
+                position_type:PositionType::Absolute,
+                left:px(18),
+                right:px(18),
+                bottom:px(18),
+                height:px(24),
+                min_height:px(24),
+                max_height:px(24),
+                overflow:Overflow::clip(),
+                align_items:AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+        )).with_children(|_prompt|{
+            _prompt.spawn((
+                Node{
+                    width:percent(100),
+                    height:px(24),
+                    min_width:px(0),
+                    overflow:Overflow::clip(),
+                    ..default()
+                },
+                Text::new("> _"),
+                TextFont{
+                    font:FontSource::Handle(_font.clone()),
+                    font_size:FontSize::Px(16.0),
+                    ..default()
+                },
+                TextColor(_green),
+                TextLayout::no_wrap(),
+                Pickable::IGNORE,
+                prompttext,
+            ));
+        });
+    });
+}
+
+fn terminal_keyboard(
+    mut _keyboard_events:MessageReader<KeyboardInput>,
+    _keyboard:Res<ButtonInput<KeyCode>>,
+    mut _state:ResMut<terminalstate>,
+    mut _exit:MessageWriter<AppExit>,
+    mut _terminal_query:Query<&mut Visibility,With<terminalroot>>,
+){
+    if !_state._active||!_state._animation_done{
+        return;
+    }
+
+    for _event in _keyboard_events.read(){
+        if !_event.state.is_pressed(){
+            continue;
+        }
+
+        if let Some(_text)=&_event.text{
+            if !_keyboard.pressed(KeyCode::ControlLeft)
+                && !_keyboard.pressed(KeyCode::ControlRight)
+                && !_keyboard.pressed(KeyCode::AltLeft)
+                && !_keyboard.pressed(KeyCode::AltRight)
+            {
+                for _character in _text.chars(){
+                    if !_character.is_control(){
+                        _state._input.push(_character);
+                    }
+                }
+            }
+        }
+    }
+
+    if _keyboard.just_pressed(KeyCode::Backspace){
+        _state._input.pop();
+    }
+
+    if _keyboard.just_pressed(KeyCode::ArrowUp){
+        if !_state._command_history.is_empty(){
+            if _state._history_index>0{
+                _state._history_index-=1;
+            }
+
+            _state._input=_state._command_history[_state._history_index].clone();
+        }
+    }
+
+    if _keyboard.just_pressed(KeyCode::ArrowDown){
+        if _state._history_index<_state._command_history.len(){
+            _state._history_index+=1;
+        }
+
+        if _state._history_index>=_state._command_history.len(){
+            _state._input.clear();
+        }else{
+            _state._input=_state._command_history[_state._history_index].clone();
+        }
+    }
+
+    if _keyboard.just_pressed(KeyCode::Enter){
+        let _command=_state._input.trim().to_string();
+
+        if _command.is_empty(){
+            _state._input.clear();
+            return;
+        }
+
+        _state._command_history.push(_command.clone());
+        _state._history_index=_state._command_history.len();
+
+        if _command.eq_ignore_ascii_case("CLS"){
+            _state._intro.clear();
+            _state._shown_chars=0;
+            _state._animation_done=true;
+            _state._history.clear();
+        }else if _command.eq_ignore_ascii_case("CON"){
+            _state._active=false;
+            _state._input.clear();
+
+            if let Ok(mut _visibility)=_terminal_query.single_mut(){
+                *_visibility=Visibility::Hidden;
+            }
+
+            return;
+        }else{
+            _state._history.push(format!("> {}",_command));
+
+            let _response=execute_command(&_command);
+
+            if !_response.is_empty(){
+                for _line in _response.lines(){
+                    _state._history.push(_line.to_string());
+                }
+            }
+        }
+
+        if _command.eq_ignore_ascii_case("EXIT"){
+            _exit.write(AppExit::Success);
+        }
+
+        _state._follow_bottom=true;
+        _state._input.clear();
     }
 }
 
-/// Читает мышь и клавиши, двигает тело в sim, ставит камеру.
-fn player_update(
-    time: Res<Time>,
-    keys: Res<ButtonInput<KeyCode>>,
-    motion: Res<AccumulatedMouseMotion>,
-    world: Res<WorldHeights>,
-    mut query: Query<(&mut Transform, &mut PlayerCam)>,
-) {
-    let Ok((mut tf, mut cam)) = query.single_mut() else {
+fn update_terminal(
+    _time:Res<Time>,
+    mut _state:ResMut<terminalstate>,
+    mut _output_query:Query<&mut Text,(With<outputtext>,Without<prompttext>)>,
+    mut _prompt_query:Query<&mut Text,(With<prompttext>,Without<outputtext>)>,
+){
+    if !_state._active{
+        return;
+    }
+
+    if !_state._animation_done{
+        _state._animation_accumulator+=_time.delta_secs()*420.0;
+        let _new_chars=_state._animation_accumulator.floor() as usize;
+
+        if _new_chars>0{
+            _state._shown_chars=(_state._shown_chars+_new_chars).min(_state._intro.len());
+            _state._animation_accumulator-=_new_chars as f32;
+
+            if _state._shown_chars>=_state._intro.len(){
+                _state._animation_done=true;
+            }
+
+            _state._follow_bottom=true;
+        }
+    }
+
+    let mut _output:String=_state._intro.iter()
+        .take(_state._shown_chars)
+        .collect();
+
+    if !_state._history.is_empty(){
+        if !_output.is_empty()&&!_output.ends_with('\n'){
+            _output.push('\n');
+        }
+
+        _output.push_str(&_state._history.join("\n"));
+    }
+
+    if let Ok(mut _text)=_output_query.single_mut(){
+        _text.0=_output;
+    }
+
+    if let Ok(mut _text)=_prompt_query.single_mut(){
+        let _visible:String=_state._input.chars()
+            .rev()
+            .take(100)
+            .collect::<Vec<char>>()
+            .into_iter()
+            .rev()
+            .collect();
+
+        _text.0=format!("> {}_",_visible);
+    }
+}
+
+fn scroll_terminal(
+    mut _wheel_reader:MessageReader<MouseWheel>,
+    mut _scroll_query:Query<(&mut ScrollPosition,&ComputedNode),With<historyviewport>>,
+    mut _state:ResMut<terminalstate>,
+){
+    if !_state._active{
+        return;
+    }
+
+    let Ok((mut _position,_computed))=_scroll_query.single_mut() else{
         return;
     };
 
-    // Взгляд: мышь вправо = поворот вправо, мышь вниз = взгляд вниз
-    cam.yaw -= motion.delta.x * MOUSE_SENS;
-    cam.pitch = (cam.pitch - motion.delta.y * MOUSE_SENS).clamp(-1.54, 1.54);
+    let _max=(_computed.content_size().y-_computed.size().y).max(0.0)
+        *_computed.inverse_scale_factor();
 
-    // Клавиши -> PlayerInput (sim ничего не знает про клавиатуру)
-    let mut forward = 0.0;
-    let mut right = 0.0;
-    if keys.pressed(KeyCode::KeyW) { forward += 1.0; }
-    if keys.pressed(KeyCode::KeyS) { forward -= 1.0; }
-    if keys.pressed(KeyCode::KeyD) { right += 1.0; }
-    if keys.pressed(KeyCode::KeyA) { right -= 1.0; }
+    for _wheel in _wheel_reader.read(){
+        let _delta=match _wheel.unit{
+            MouseScrollUnit::Line=>_wheel.y*45.0,
+            MouseScrollUnit::Pixel=>_wheel.y,
+        };
 
-    let input = PlayerInput {
-        forward,
-        right,
-        jump: keys.pressed(KeyCode::Space),
-        sprint: keys.pressed(KeyCode::ShiftLeft),
-        yaw: cam.yaw,
-    };
+        _position.y=(_position.y-_delta).clamp(0.0,_max);
+        _state._follow_bottom=false;
+    }
 
-    // Ограничиваем dt: после подвисания игрок не должен «телепортироваться»
-    let dt = time.delta_secs().min(0.05);
-    cam.body.step(&input, dt, &world.0, &PlayerParams::default());
+    if _state._follow_bottom{
+        _position.y=_max;
+    }
+}
 
-    tf.translation = Vec3::from(cam.body.pos) + Vec3::Y * EYE_HEIGHT;
-    tf.rotation = Quat::from_euler(EulerRot::YXZ, cam.yaw, cam.pitch, 0.0);
+fn execute_command(_command:&str)->String{
+    let _parts:Vec<&str>=_command.split_whitespace().collect();
+
+    if _parts.is_empty(){
+        return String::new();
+    }
+
+    match _parts[0].to_uppercase().as_str(){
+        "HELP"=>{
+            [
+                "AVAILABLE COMMANDS:",
+                "HELP - Show this list",
+                "CLS - Clear terminal",
+                "VERSION - Show game version",
+                "DEBUG - Show debug information",
+                "CON - Continue without loading a scene",
+                "EXIT - Close the game",
+            ].join("\n")
+        }
+        "VERSION"=>{
+            "Industrialize version 0.1\nBuild: Prototype".to_string()
+        }
+        "DEBUG"=>{
+            [
+                "DEBUG INFORMATION:",
+                "Engine: Bevy 0.20.1",
+                "Build: Prototype",
+            ].join("\n")
+        }
+        "EXIT"=>{
+            "Closing Industrialize...".to_string()
+        }
+        _=>{
+            format!("Unknown command: {}",_command)
+        }
+    }
 }
