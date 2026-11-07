@@ -4,5 +4,5 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-bevy = "0.20.1"
 sim = { version = "0.1.0", path = "../sim" }
+bevy = { version = "0.20.1", features = ["jpeg"] }

@@ -6,6 +6,18 @@ use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseScrollUnit,MouseWheel};
 use bevy::prelude::*;
 
+mod planet_mesh;
+mod planet_view;
+
+use planet_view::PlanetPlugin;
+
+#[derive(States,Debug,Clone,Copy,Eq,PartialEq,Hash,Default)]
+enum AppState{
+    #[default]
+    Menu,
+    Planet,
+}
+
 const _logo:&str=r#"oooo                   .o8                           .             o8o            oooo   o8o           version 0.1
 `888'                  "888                         .o8             `"'            `888   `"'                       
  888  ooo. .oo.    .oooo888  oooo  oooo   .oooo.o .o888oo oooo d8b oooo   .oooo.    888  oooo    oooooooo  .ooooo.  
@@ -56,6 +68,8 @@ fn main(){
             }),
             ..default()
         }))
+        .init_state::<AppState>()
+        .add_plugins(PlanetPlugin)
         .insert_resource(terminalstate{
             _history:Vec::new(),
             _input:String::new(),
@@ -73,7 +87,7 @@ fn main(){
             terminal_keyboard,
             update_terminal,
             scroll_terminal,
-        ).chain())
+        ).chain().run_if(in_state(AppState::Menu)))
         .run();
 }
 
@@ -90,7 +104,7 @@ fn setup_terminal(
         _disclaimer
     ).chars().collect();
 
-    _commands.spawn(Camera2d);
+    _commands.spawn((Camera2d,DespawnOnExit(AppState::Menu)));
 
     _commands.spawn((
         Node{
@@ -104,6 +118,7 @@ fn setup_terminal(
         },
         BackgroundColor(Color::srgb(0.005,0.012,0.006)),
         terminalroot,
+        DespawnOnExit(AppState::Menu),
     )).with_children(|_root|{
         _root.spawn((
             Node{
@@ -189,6 +204,7 @@ fn terminal_keyboard(
     mut _state:ResMut<terminalstate>,
     mut _exit:MessageWriter<AppExit>,
     mut _terminal_query:Query<&mut Visibility,With<terminalroot>>,
+    mut _next_state:ResMut<NextState<AppState>>,
 ){
     if !_state._active||!_state._animation_done{
         return;
@@ -259,6 +275,7 @@ fn terminal_keyboard(
         }else if _command.eq_ignore_ascii_case("CON"){
             _state._active=false;
             _state._input.clear();
+            _next_state.set(AppState::Planet);
 
             if let Ok(mut _visibility)=_terminal_query.single_mut(){
                 *_visibility=Visibility::Hidden;
@@ -387,7 +404,7 @@ fn execute_command(_command:&str)->String{
                 "CLS - Clear terminal",
                 "VERSION - Show game version",
                 "DEBUG - Show debug information",
-                "CON - Continue without loading a scene",
+                "CON - Start the planet test scene",
                 "EXIT - Close the game",
             ].join("\n")
         }
