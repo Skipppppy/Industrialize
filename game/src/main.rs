@@ -1,16 +1,15 @@
-
 #![allow(non_camel_case_types)]
 #![allow(non_upper_case_globals)]
-
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseScrollUnit,MouseWheel};
 use bevy::prelude::*;
-
+mod player_controller;
+use planet_view::planet_plugin;
+use player_controller::player_controller_plugin;
 mod planet_mesh;
 mod planet_view;
-
-use planet_view::PlanetPlugin;
-
+mod console;
+use console::console_plugin;
 #[derive(States,Debug,Clone,Copy,Eq,PartialEq,Hash,Default)]
 enum AppState{
     #[default]
@@ -18,7 +17,7 @@ enum AppState{
     Planet,
 }
 
-const _logo:&str=r#"oooo                   .o8                           .             o8o            oooo   o8o           version 0.1
+const _logo:&str=r#"oooo                   .o8                           .             o8o            oooo   o8o           prototype
 `888'                  "888                         .o8             `"'            `888   `"'                       
  888  ooo. .oo.    .oooo888  oooo  oooo   .oooo.o .o888oo oooo d8b oooo   .oooo.    888  oooo    oooooooo  .ooooo.  
  888  `888P"Y88b  d88' `888  `888  `888  d88(  "8   888   `888""8P `888  `P  )88b   888  `888   d'""7d8P  d88' `88b 
@@ -69,7 +68,7 @@ fn main(){
             ..default()
         }))
         .init_state::<AppState>()
-        .add_plugins(PlanetPlugin)
+        .add_plugins((planet_plugin,player_controller_plugin,console_plugin))
         .insert_resource(terminalstate{
             _history:Vec::new(),
             _input:String::new(),
@@ -402,21 +401,16 @@ fn execute_command(_command:&str)->String{
                 "AVAILABLE COMMANDS:",
                 "HELP - Show this list",
                 "CLS - Clear terminal",
-                "VERSION - Show game version",
-                "DEBUG - Show debug information",
+                "DEBUG - Show version and debug information",
                 "CON - Start the planet test scene",
                 "EXIT - Close the game",
             ].join("\n")
         }
-        "VERSION"=>{
-            "Industrialize version 0.1\nBuild: Prototype".to_string()
-        }
         "DEBUG"=>{
-            [
-                "DEBUG INFORMATION:",
-                "Engine: Bevy 0.20.1",
-                "Build: Prototype",
-            ].join("\n")
+            format!(
+                "DEBUG INFORMATION:\nIndustrialize: {}\nEngine: Bevy 0.20.1\nBuild: Prototype",
+                env!("CARGO_PKG_VERSION"),
+            )
         }
         "EXIT"=>{
             "Closing Industrialize...".to_string()
@@ -426,3 +420,4 @@ fn execute_command(_command:&str)->String{
         }
     }
 }
+
