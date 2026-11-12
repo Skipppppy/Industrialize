@@ -1,0 +1,14 @@
+[
+    (
+        id: 1,
+        name: "tool",
+    ),
+    (
+        id: 2,
+        name: "ore",
+    ),
+    (
+        id: 3,
+        name: "material",
+    ),
+]

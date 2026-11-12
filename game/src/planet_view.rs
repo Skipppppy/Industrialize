@@ -9,6 +9,15 @@ use crate::planet_mesh;
 use crate::AppState;
 
 #[derive(Resource)]
+pub struct PlanetRes{
+    pub planet:Planet,
+    pub material:Handle<StandardMaterial>,
+    pub loaded:HashMap<ChunkKey,(Entity,Handle<Mesh>)>,
+    _initial_chunks:HashSet<ChunkKey>,
+    pub generated:bool,
+}
+
+#[derive(Resource)]
 pub struct planet_res{
     pub _planet:Planet,
     pub _material:Handle<StandardMaterial>,

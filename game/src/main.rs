@@ -1,15 +1,20 @@
 #![allow(non_camel_case_types)]
 #![allow(non_upper_case_globals)]
+
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseScrollUnit,MouseWheel};
 use bevy::prelude::*;
+
 mod player_controller;
-use planet_view::planet_plugin;
-use player_controller::player_controller_plugin;
 mod planet_mesh;
 mod planet_view;
 mod console;
+mod items;
+
+use planet_view::planet_plugin;
+use player_controller::player_controller_plugin;
 use console::console_plugin;
+
 #[derive(States,Debug,Clone,Copy,Eq,PartialEq,Hash,Default)]
 enum AppState{
     #[default]
@@ -19,11 +24,11 @@ enum AppState{
 
 const _logo:&str=r#"oooo                   .o8                           .             o8o            oooo   o8o           prototype
 `888'                  "888                         .o8             `"'            `888   `"'                       
- 888  ooo. .oo.    .oooo888  oooo  oooo   .oooo.o .o888oo oooo d8b oooo   .oooo.    888  oooo    oooooooo  .ooooo.  
- 888  `888P"Y88b  d88' `888  `888  `888  d88(  "8   888   `888""8P `888  `P  )88b   888  `888   d'""7d8P  d88' `88b 
- 888   888   888  888   888   888   888  `"Y88b.    888    888      888   .oP"888   888   888     .d8P'   888ooo888 
- 888   888   888  888   888   888   888  o.  )88b   888 .  888      888  d8(  888   888   888   .d8P'  .P 888    .o 
-o888o o888o o888o `Y8bod88P"  `V88V"V8P' 8""888P'   "888" d888b    o888o `Y888""8o o888o o888o d8888888P  `Y8bod8P`
+ 888  ooo. .oo.    .oooo888  oooo  oooo  oooo d8b .o888oo oooo d8b oooo .oooo.    888  oooo    oooooooo  .ooooo.
+ 888  `888P"Y88b  d88' `888  `888  `888  `888""8P `888   `888""8P `888 `P  )88b 888  `888   d'""7d8P  d88' `88b
+ 888   888   888  888   888   888   888   `888      888    888      888 .oP"888 888   888     .d8P'   888ooo888
+ 888   888   888  888   888   888   888    888      888 .  888      888 d8(  888 888   888     .d8P'   .P 888    .o
+o888o o888o o888o `Y8bod8P' `V88V"V8P' 8""888P'  "888" d888b    o888o `Y888""8o o888o o888o d8888888P  `Y8bod8P`
 ==================================================================================================================="#;
 
 const _disclaimer:&str="DISCLAIMER: This game is in the prototype stage and may be unfinished. It is not suitable for people with epilepsy,\nmay not appeal to everyone, and contains scenes of violence, drug use, disturbing content, etc.";
@@ -57,6 +62,11 @@ struct historyviewport;
 struct terminalroot;
 
 fn main(){
+    let _item_registry=items::load_item_registry()
+        .unwrap_or_else(|_error|{
+            panic!("{}",_error);
+        });
+
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin{
             primary_window:Some(Window{
@@ -68,7 +78,13 @@ fn main(){
             ..default()
         }))
         .init_state::<AppState>()
-        .add_plugins((planet_plugin,player_controller_plugin,console_plugin))
+        .add_plugins((
+            planet_plugin,
+            player_controller_plugin,
+            console_plugin,
+            items::item_plugin,
+        ))
+        .insert_resource(items::item_registry_resource(_item_registry))
         .insert_resource(terminalstate{
             _history:Vec::new(),
             _input:String::new(),
@@ -420,4 +436,3 @@ fn execute_command(_command:&str)->String{
         }
     }
 }
-
