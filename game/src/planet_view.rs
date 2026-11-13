@@ -1,9 +1,11 @@
-
 use std::collections::{HashMap,HashSet};
+
 use bevy::image::{ImageAddressMode,ImageLoaderSettings};
 use bevy::prelude::*;
+
 use sim::glam::DVec3;
 use sim::planet::{ChunkKey,Planet,PlanetParams};
+
 use crate::player_controller::{self,player_observer};
 use crate::planet_mesh;
 use crate::AppState;
@@ -37,7 +39,7 @@ impl Default for stream_settings{
     fn default()->Self{
         Self{
             _view_distance:300.0,
-            _budget:4,
+            _budget:2,
         }
     }
 }
@@ -48,8 +50,8 @@ struct planet_light;
 pub struct planet_plugin;
 
 impl Plugin for planet_plugin{
-    fn build(&self,app:&mut App){
-        app.init_resource::<stream_settings>()
+    fn build(&self,_app:&mut App){
+        _app.init_resource::<stream_settings>()
             .add_systems(
                 OnEnter(AppState::Planet),
                 (
@@ -110,7 +112,7 @@ fn spawn_planet(
     _commands.spawn((
         DirectionalLight{
             illuminance:5000.0,
-            shadow_maps_enabled:true,
+            shadow_maps_enabled:false,
             ..default()
         },
         Transform::from_xyz(300.0,1500.0,200.0)
@@ -133,10 +135,13 @@ fn spawn_planet(
 
 fn stream_chunks(
     mut _commands:Commands,
+    _time:Res<Time>,
     mut _meshes:ResMut<Assets<Mesh>>,
     mut _res:ResMut<planet_res>,
     _settings:Res<stream_settings>,
     _observer:Res<player_observer>,
+    mut _scan_timer:Local<f32>,
+    mut _candidate_keys:Local<Vec<ChunkKey>>,
 ){
     let _pos=_observer._position;
 
@@ -145,16 +150,21 @@ fn stream_chunks(
     }
 
     let _dir=_pos.normalize();
-
     let _view=_settings._view_distance/_res._planet.radius();
     let _unload=_view*1.15+0.005;
 
-    let _candidates=_res._planet.chunks_near(_dir,_view);
+    *_scan_timer+=_time.delta_secs();
+
+    if *_scan_timer>=0.15||_candidate_keys.is_empty(){
+        *_scan_timer=0.0;
+        *_candidate_keys=_res._planet.chunks_near(_dir,_view)
+            .into_iter()
+            .map(|(_key,_)|_key)
+            .collect();
+    }
 
     let _far:Vec<ChunkKey>=_res._loaded.keys().copied()
-        .filter(|_key|{
-            _res._planet.chunk_gap(*_key,_dir)>_unload
-        })
+        .filter(|_key|_res._planet.chunk_gap(*_key,_dir)>_unload)
         .collect();
 
     for _key in _far{
@@ -165,7 +175,7 @@ fn stream_chunks(
 
     let mut _built=0;
 
-    for (_key,_) in _candidates{
+    for _key in _candidate_keys.iter().copied(){
         if _built>=_settings._budget{
             break;
         }

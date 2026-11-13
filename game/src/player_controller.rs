@@ -1,4 +1,3 @@
-
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode,CursorOptions,PrimaryWindow};
@@ -526,12 +525,22 @@ fn update_debug(
     _observer:Res<player_observer>,
     mut _text:Single<&mut Text,With<debug_hud>>,
     mut _timer:Local<f32>,
+    mut _fps:Local<f32>,
 ){
     if !_state._debug{
         return;
     }
 
-    *_timer+=_time.delta_secs();
+    let _delta=_time.delta_secs().max(0.0001);
+    let _instant_fps=1.0/_delta;
+
+    *_fps=if *_fps<=0.0{
+        _instant_fps
+    }else{
+        *_fps*0.85+_instant_fps*0.15
+    };
+
+    *_timer+=_delta;
 
     if *_timer<0.15{
         return;
@@ -552,7 +561,10 @@ fn update_debug(
         -_res._planet.surface_height_at(_up);
 
     let _output=format!(
-        "PLAYER DEBUG\nMODE: {}\nPLANET RADIUS: {:.1} M\nPOSITION: {:.2} / {:.2} / {:.2}\nHEIGHT: {:.2} M\nSPEED: {:.2} M/S\nGROUNDED: {}\nGRAVITY: {:.2} M/S2\nLOADED CHUNKS: {}\nF4: FREE CAMERA\nF5: HIDE DEBUG",
+        "PLAYER DEBUG\nFPS: {:.1}\nFRAME: {:.2} MS\nWORLD: {}\nMODE: {}\nPLANET RADIUS: {:.1} M\nPOSITION: {:.2} / {:.2} / {:.2}\nHEIGHT: {:.2} M\nSPEED: {:.2} M/S\nGROUNDED: {}\nGRAVITY: {:.2} M/S2\nLOADED CHUNKS: {}\nF4: FREE CAMERA\nF5: HIDE DEBUG",
+        *_fps,
+        1000.0/(*_fps).max(0.1),
+        if _res._generated{"READY"}else{"GENERATING"},
         if _state._freecam{"FREE CAMERA"}else{"PLAYER"},
         _res._planet.radius(),
         _position.x,
@@ -565,5 +577,7 @@ fn update_debug(
         _res._loaded.len(),
     );
 
-    _text.0=_output;
+    if _text.as_str()!=_output{
+        _text.0=_output;
+    }
 }

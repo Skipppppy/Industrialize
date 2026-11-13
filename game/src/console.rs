@@ -1,11 +1,14 @@
-
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseScrollUnit,MouseWheel};
 use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode,CursorOptions,PrimaryWindow};
+
+use crate::items::{item_registry_resource,item_spawn_queue};
 use crate::player_controller::{player_update,teleport_request};
 use crate::AppState;
+
+use sim::items::item_id;
 
 #[derive(Resource,Default)]
 pub(crate) struct console_state{
@@ -35,8 +38,8 @@ struct console_input;
 pub struct console_plugin;
 
 impl Plugin for console_plugin{
-    fn build(&self,app:&mut App){
-        app.init_resource::<console_state>()
+    fn build(&self,_app:&mut App){
+        _app.init_resource::<console_state>()
             .add_systems(
                 OnEnter(AppState::Planet),
                 spawn_console,
@@ -133,6 +136,8 @@ fn spawn_console(
 }
 
 fn console_update(
+    _item_registry:Res<item_registry_resource>,
+    mut _item_spawn_queue:ResMut<item_spawn_queue>,
     _time:Res<Time>,
     _keys:Res<ButtonInput<KeyCode>>,
     mut _keyboard:MessageReader<KeyboardInput>,
@@ -149,13 +154,13 @@ fn console_update(
         (With<console_hint>,Without<console_display>,Without<console_input>),
     >,
     mut _input_text:Single<
-    &mut Text,
-    (With<console_input>,Without<console_display>,Without<console_hint>),
->,
-mut _input_color:Single<
-    &mut TextColor,
-    (With<console_input>,Without<console_display>,Without<console_hint>),
->,
+        &mut Text,
+        (With<console_input>,Without<console_display>,Without<console_hint>),
+    >,
+    mut _input_color:Single<
+        &mut TextColor,
+        (With<console_input>,Without<console_display>,Without<console_hint>),
+    >,
     _window:Single<&Window,With<PrimaryWindow>>,
     mut _cursor:Single<&mut CursorOptions,With<PrimaryWindow>>,
 ){
@@ -233,8 +238,17 @@ mut _input_color:Single<
             }
             KeyCode::Enter|KeyCode::NumpadEnter=>{
                 let _command=std::mem::take(&mut _state._input);
+
                 _state._history_index=None;
-                execute_command(&_command,&mut _state,&mut _teleport);
+
+                execute_command(
+                    &_item_registry,
+                    &mut _item_spawn_queue,
+                    &_command,
+                    &mut _state,
+                    &mut _teleport,
+                );
+
                 _state._scroll_offset=0;
                 _state._show_initial_hint=false;
             }
@@ -287,15 +301,15 @@ mut _input_color:Single<
 
     _display.0=_history_text;
 
-_hint_text.0=argument_hint(&_state._input).to_string();
+    _hint_text.0=argument_hint(&_state._input).to_string();
 
-if _state._show_initial_hint&&_state._input.is_empty(){
-    _input_text.0="> Type 'help' to see available commands.".to_string();
-    _input_color.0=Color::srgb(0.5,0.5,0.5);
-}else{
-    _input_text.0=format!("> {}_",_state._input);
-    _input_color.0=Color::srgb(0.9,0.9,0.9);
-}
+    if _state._show_initial_hint&&_state._input.is_empty(){
+        _input_text.0="> Type 'help' to see available commands.".to_string();
+        _input_color.0=Color::srgb(0.5,0.5,0.5);
+    }else{
+        _input_text.0=format!("> {}_",_state._input);
+        _input_color.0=Color::srgb(0.9,0.9,0.9);
+    }
 }
 
 fn argument_hint(_input:&str)->&'static str{
@@ -318,10 +332,24 @@ fn argument_hint(_input:&str)->&'static str{
         return "text — enter the text to display";
     }
 
+    if _name.eq_ignore_ascii_case("spawn"){
+        return match _parts.len(){
+            1=>"item <parent_id> <sub_id> [quantity|-] [durability|-]",
+            2=>"parent_id sub_id [quantity|-] [durability|-]",
+            3=>"sub_id [quantity|-] [durability|-]",
+            4=>"quantity or - to skip quantity; optional durability",
+            5=>"durability value or - to skip",
+            _=>"",
+        };
+    }
+
     ""
 }
 
-fn push_line(_state:&mut console_state,_line:String){
+fn push_line(
+    _state:&mut console_state,
+    _line:String,
+){
     _state._output.push(_line);
 
     if _state._output.len()>100{
@@ -330,6 +358,8 @@ fn push_line(_state:&mut console_state,_line:String){
 }
 
 fn execute_command(
+    _item_registry:&item_registry_resource,
+    _item_spawn_queue:&mut item_spawn_queue,
     _raw:&str,
     _state:&mut console_state,
     _teleport:&mut teleport_request,
@@ -357,11 +387,22 @@ fn execute_command(
         push_line(_state,"echo <text> - display text".to_string());
         push_line(_state,"cls - clear console".to_string());
         push_line(_state,"tp <x> <y> <z> - teleport to coordinates".to_string());
+        push_line(_state,"spawn item <parent_id> <sub_id> [quantity|-] [durability|-]".to_string());
         return;
     }
 
     if _name.eq_ignore_ascii_case("echo"){
         push_line(_state,_args.to_string());
+        return;
+    }
+
+    if _name.eq_ignore_ascii_case("spawn"){
+        command_spawn_item(
+            _args,
+            _state,
+            _item_registry,
+            _item_spawn_queue,
+        );
         return;
     }
 
@@ -418,6 +459,121 @@ fn execute_command(
     );
 }
 
+fn command_spawn_item(
+    _args:&str,
+    _state:&mut console_state,
+    _registry:&item_registry_resource,
+    _queue:&mut item_spawn_queue,
+){
+    let _parts=_args.split_whitespace().collect::<Vec<_>>();
+
+    if _parts.len()<3
+        ||_parts.len()>5
+        ||!_parts[0].eq_ignore_ascii_case("item")
+    {
+        push_line(
+            _state,
+            "Usage: spawn item <parent_id> <sub_id> [quantity|-] [durability|-]".to_string(),
+        );
+        return;
+    }
+
+    let _parent=match _parts[1].parse::<u16>(){
+        Ok(_value)=>_value,
+        Err(_)=>{
+            push_line(_state,"Invalid parent ID.".to_string());
+            return;
+        }
+    };
+
+    let _sub=match _parts[2].parse::<u32>(){
+        Ok(_value)=>_value,
+        Err(_)=>{
+            push_line(_state,"Invalid sub ID.".to_string());
+            return;
+        }
+    };
+
+    let _quantity=match _parts.get(3){
+        Some(&_value) if _value!="-"=>match _value.parse::<u32>(){
+            Ok(_value)=>Some(_value),
+            Err(_)=>{
+                push_line(_state,"Invalid quantity.".to_string());
+                return;
+            }
+        },
+        _=>None,
+    };
+
+    let _durability=match _parts.get(4){
+        Some(&_value) if _value!="-"=>match _value.parse::<f32>(){
+            Ok(_value) if _value.is_finite()=>Some(_value),
+            _=>{
+                push_line(_state,"Invalid durability.".to_string());
+                return;
+            }
+        },
+        _=>None,
+    };
+
+    let _id=item_id::new(_parent,_sub);
+
+    let _definition=match _registry.0.get(_id){
+        Some(_definition)=>_definition,
+        None=>{
+            push_line(
+                _state,
+                format!("Unknown item ID: {}:{}",_parent,_sub),
+            );
+            return;
+        }
+    };
+
+    let _name=_definition._name.clone();
+
+    if _definition._model.is_none(){
+        push_line(
+            _state,
+            format!("Item {}:{} has no 3D model assigned.",_parent,_sub),
+        );
+        return;
+    }
+
+    let _instance=match _registry.0.create_instance(
+        _id,
+        _quantity,
+        _durability,
+    ){
+        Ok(_instance)=>_instance,
+        Err(_error)=>{
+            push_line(_state,_error);
+            return;
+        }
+    };
+
+    let _quantity_text=_instance._quantity
+        .map(|_value|format!(" | quantity: {}",_value))
+        .unwrap_or_default();
+
+    let _durability_text=_instance._durability
+        .map(|_value|format!(" | durability: {}",_value))
+        .unwrap_or_default();
+
+    _queue.0.push_back(_instance);
+
+    push_line(
+        _state,
+        format!(
+            "Spawn queued: {} [{}:{}]{}{}",
+            _name,
+            _parent,
+            _sub,
+            _quantity_text,
+            _durability_text,
+        ),
+    );
+}
+
 fn history_up(_state:&mut console_state){
     if _state._history.is_empty(){
         return;
@@ -448,5 +604,4 @@ fn history_down(_state:&mut console_state){
     }
 
     _state._show_initial_hint=false;
-    
 }

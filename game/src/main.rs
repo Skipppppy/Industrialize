@@ -4,17 +4,18 @@
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseScrollUnit,MouseWheel};
 use bevy::prelude::*;
-
 mod player_controller;
 mod planet_mesh;
 mod planet_view;
 mod console;
 mod items;
-
+use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
 use planet_view::planet_plugin;
 use player_controller::player_controller_plugin;
 use console::console_plugin;
-
+use std::time::{SystemTime,UNIX_EPOCH};
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher,Hasher};
 #[derive(States,Debug,Clone,Copy,Eq,PartialEq,Hash,Default)]
 enum AppState{
     #[default]
@@ -22,14 +23,100 @@ enum AppState{
     Planet,
 }
 
-const _logo:&str=r#"oooo                   .o8                           .             o8o            oooo   o8o           prototype
+struct logo_style{
+    _art:&'static str,
+    _chance:u32,
+}
+
+const _logo_styles:&[logo_style]=&[
+    logo_style{
+        _chance:1,
+        _art:r#"oooo                   .o8                           .             o8o   oooo   o8o    prototype
 `888'                  "888                         .o8             `"'            `888   `"'                       
- 888  ooo. .oo.    .oooo888  oooo  oooo  oooo d8b .o888oo oooo d8b oooo .oooo.    888  oooo    oooooooo  .ooooo.
- 888  `888P"Y88b  d88' `888  `888  `888  `888""8P `888   `888""8P `888 `P  )88b 888  `888   d'""7d8P  d88' `88b
- 888   888   888  888   888   888   888   `888      888    888      888 .oP"888 888   888     .d8P'   888ooo888
- 888   888   888  888   888   888   888    888      888 .  888      888 d8(  888 888   888     .d8P'   .P 888    .o
-o888o o888o o888o `Y8bod8P' `V88V"V8P' 8""888P'  "888" d888b    o888o `Y888""8o o888o o888o d8888888P  `Y8bod8P`
-==================================================================================================================="#;
+ 888  ooo. .oo.    .oooo888  oooo  oooo  oooo d8b .o888oo oooo d8b oooo .oooo.      888  oooo    oooooooo  .ooooo.
+ 888  `888P"Y88b  d88' `888  `888  `888  `888""8P `888   `888""8P  `888 `P  )88b    888  `888   d'""7d8P  d88' `88b
+ 888   888   888  888   888   888   888   `888      888    888      888 .oP"888     888   888     .d8P'   888ooo888
+ 888   888   888  888   888   888   888    888      888 .  888      888 d8(  888    888   888     .d8P'   .P 888    .o
+o888o o888o o888o `Y8bod8P'   `V88V"V8P' 8""888P'  "888"  d888b    o888o `Y888""8o o888o o888o  d8888888P  `Y8bod8P`"#,
+    },
+    logo_style{
+        _chance:98,
+        _art:r#"
+ █████                █████                     █████               ███            ████   ███      prototype                
+░░███                ░░███                     ░░███               ░░░            ░░███  ░░░                      
+ ░███  ████████    ███████  █████ ████  █████  ███████   ████████  ████   ██████   ░███  ████   █████████  ██████ 
+ ░███ ░░███░░███  ███░░███ ░░███ ░███  ███░░  ░░░███░   ░░███░░███░░███  ░░░░░███  ░███ ░░███  ░█░░░░███  ███░░███
+ ░███  ░███ ░███ ░███ ░███  ░███ ░███ ░░█████   ░███     ░███ ░░░  ░███   ███████  ░███  ░███  ░   ███░  ░███████ 
+ ░███  ░███ ░███ ░███ ░███  ░███ ░███  ░░░░███  ░███ ███ ░███      ░███  ███░░███  ░███  ░███    ███░   █░███░░░  
+ █████ ████ █████░░████████ ░░████████ ██████   ░░█████  █████     █████░░████████ █████ █████  █████████░░██████ 
+░░░░░ ░░░░ ░░░░░  ░░░░░░░░   ░░░░░░░░ ░░░░░░     ░░░░░  ░░░░░     ░░░░░  ░░░░░░░░ ░░░░░ ░░░░░  ░░░░░░░░░  ░░░░░░  
+                                                                                                                  
+                                                                                                                  
+                                                                                                                  
+"#,
+    },
+    logo_style{
+        _chance:1,
+        _art:r#"
+d888888b d8b   db d8888b. db    db .d8888. d888888b d8888b. d888888b  .d8b.  db      d888888b d88888D d88888b 
+  `88'   888o  88 88  `8D 88    88 88'  YP `~~88~~' 88  `8D   `88'   d8' `8b 88        `88'   YP  d8' 88'     
+   88    88V8o 88 88   88 88    88 `8bo.      88    88oobY'    88    88ooo88 88         88       d8'  88ooooo 
+   88    88 V8o88 88   88 88    88   `Y8b.    88    88`8b      88    88~~~88 88         88      d8'   88~~~~~ 
+  .88.   88  V888 88  .8D 88b  d88 db   8D    88    88 `88.   .88.   88   88 88booo.   .88.    d8' db 88.     
+Y888888P VP   V8P Y8888D' ~Y8888P' `8888Y'    YP    88   YD Y888888P YP   YP Y88888P Y888888P d88888P Y88888P 
+=============================================================================================================
+"#,
+    },
+];
+
+fn select_logo()->String{
+    let _total:u64=_logo_styles.iter()
+        .map(|_style|_style._chance as u64)
+        .sum();
+
+    if _total==0||_logo_styles.is_empty(){
+        return String::new();
+    }
+
+    let _time=SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|_duration|_duration.as_nanos())
+        .unwrap_or(0);
+
+    let mut _hasher=RandomState::new().build_hasher();
+    _hasher.write_u128(_time);
+    _hasher.write_u32(std::process::id());
+
+    let mut _roll=_hasher.finish()%_total;
+    let mut _selected=_logo_styles[0]._art;
+
+    for _style in _logo_styles{
+        if _roll<_style._chance as u64{
+            _selected=_style._art;
+            break;
+        }
+        _roll-=_style._chance as u64;
+    }
+
+    let mut _lines:Vec<String>=_selected
+        .trim_matches('\n')
+        .lines()
+        .map(String::from)
+        .collect();
+
+    let _width=_lines.iter()
+        .map(|_line|_line.chars().count())
+        .max()
+        .unwrap_or(0);
+
+    if let Some(_first)=_lines.first_mut(){
+        let _padding=_width.saturating_sub(_first.chars().count());
+        _first.push_str(&" ".repeat(_padding+3));
+        _first.push_str(" ");
+    }
+
+    _lines.join("\n")
+}
 
 const _disclaimer:&str="DISCLAIMER: This game is in the prototype stage and may be unfinished. It is not suitable for people with epilepsy,\nmay not appeal to everyone, and contains scenes of violence, drug use, disturbing content, etc.";
 
@@ -77,6 +164,7 @@ fn main(){
             }),
             ..default()
         }))
+        .add_plugins(FrameTimeDiagnosticsPlugin::default())
         .init_state::<AppState>()
         .add_plugins((
             planet_plugin,
@@ -113,11 +201,13 @@ fn setup_terminal(
 ){
     let _font:Handle<Font>=_asset_server.load("fonts/Iosevka.ttc");
 
-    _state._intro=format!(
-        "{}\n{}\nType HELP to see available commands.\n",
-        _logo,
-        _disclaimer
-    ).chars().collect();
+let _logo=select_logo();
+
+_state._intro=format!(
+    "{}\n{}\nType HELP to see available commands.\n",
+    _logo,
+    _disclaimer
+).chars().collect();
 
     _commands.spawn((Camera2d,DespawnOnExit(AppState::Menu)));
 
