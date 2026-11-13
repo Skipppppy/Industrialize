@@ -16,6 +16,7 @@ use console::console_plugin;
 use std::time::{SystemTime,UNIX_EPOCH};
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher,Hasher};
+use bevy::window::PresentMode;
 #[derive(States,Debug,Clone,Copy,Eq,PartialEq,Hash,Default)]
 enum AppState{
     #[default]
@@ -30,33 +31,20 @@ struct logo_style{
 
 const _logo_styles:&[logo_style]=&[
     logo_style{
-        _chance:1,
-        _art:r#"oooo                   .o8                           .             o8o   oooo   o8o    prototype
-`888'                  "888                         .o8             `"'            `888   `"'                       
- 888  ooo. .oo.    .oooo888  oooo  oooo  oooo d8b .o888oo oooo d8b oooo .oooo.      888  oooo    oooooooo  .ooooo.
- 888  `888P"Y88b  d88' `888  `888  `888  `888""8P `888   `888""8P  `888 `P  )88b    888  `888   d'""7d8P  d88' `88b
- 888   888   888  888   888   888   888   `888      888    888      888 .oP"888     888   888     .d8P'   888ooo888
- 888   888   888  888   888   888   888    888      888 .  888      888 d8(  888    888   888     .d8P'   .P 888    .o
-o888o o888o o888o `Y8bod8P'   `V88V"V8P' 8""888P'  "888"  d888b    o888o `Y888""8o o888o o888o  d8888888P  `Y8bod8P`"#,
-    },
-    logo_style{
-        _chance:98,
+        _chance:50,
         _art:r#"
- █████                █████                     █████               ███            ████   ███      prototype                
-░░███                ░░███                     ░░███               ░░░            ░░███  ░░░                      
- ░███  ████████    ███████  █████ ████  █████  ███████   ████████  ████   ██████   ░███  ████   █████████  ██████ 
- ░███ ░░███░░███  ███░░███ ░░███ ░███  ███░░  ░░░███░   ░░███░░███░░███  ░░░░░███  ░███ ░░███  ░█░░░░███  ███░░███
- ░███  ░███ ░███ ░███ ░███  ░███ ░███ ░░█████   ░███     ░███ ░░░  ░███   ███████  ░███  ░███  ░   ███░  ░███████ 
- ░███  ░███ ░███ ░███ ░███  ░███ ░███  ░░░░███  ░███ ███ ░███      ░███  ███░░███  ░███  ░███    ███░   █░███░░░  
- █████ ████ █████░░████████ ░░████████ ██████   ░░█████  █████     █████░░████████ █████ █████  █████████░░██████ 
-░░░░░ ░░░░ ░░░░░  ░░░░░░░░   ░░░░░░░░ ░░░░░░     ░░░░░  ░░░░░     ░░░░░  ░░░░░░░░ ░░░░░ ░░░░░  ░░░░░░░░░  ░░░░░░  
-                                                                                                                  
-                                                                                                                  
-                                                                                                                  
+ooooo                   .o8                           .             o8o            oooo   o8o           prototype
+`888'                  "888                         .o8             `"'            `888   `"'                       
+ 888  ooo. .oo.    .oooo888  oooo  oooo   .oooo.o .o888oo oooo d8b oooo   .oooo.    888  oooo    oooooooo  .ooooo.  
+ 888  `888P"Y88b  d88' `888  `888  `888  d88(  "8   888   `888""8P `888  `P  )88b   888  `888   d'""7d8P  d88' `88b 
+ 888   888   888  888   888   888   888  `"Y88b.    888    888      888   .oP"888   888   888     .d8P'   888ooo888 
+ 888   888   888  888   888   888   888  o.  )88b   888 .  888      888  d8(  888   888   888   .d8P'  .P 888    .o 
+o888o o888o o888o `Y8bod88P"  `V88V"V8P' 8""888P'   "888" d888b    o888o `Y888""8o o888o o888o d8888888P  `Y8bod8P`
+===================================================================================================================
 "#,
     },
     logo_style{
-        _chance:1,
+        _chance:50,
         _art:r#"
 d888888b d8b   db d8888b. db    db .d8888. d888888b d8888b. d888888b  .d8b.  db      d888888b d88888D d88888b 
   `88'   888o  88 88  `8D 88    88 88'  YP `~~88~~' 88  `8D   `88'   d8' `8b 88        `88'   YP  d8' 88'     
@@ -156,12 +144,13 @@ fn main(){
 
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin{
-            primary_window:Some(Window{
-                title:"Industrialize".to_string(),
-                resolution:(1280,720).into(),
-                resizable:true,
-                ..default()
-            }),
+        primary_window:Some(Window{
+            title:"Industrialize".to_string(),
+            resolution:(1280,720).into(),
+            resizable:true,
+            present_mode:PresentMode::Mailbox,
+            ..default()
+        }),
             ..default()
         }))
         .add_plugins(FrameTimeDiagnosticsPlugin::default())

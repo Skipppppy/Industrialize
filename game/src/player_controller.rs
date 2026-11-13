@@ -1,3 +1,4 @@
+
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode,CursorOptions,PrimaryWindow};
@@ -33,9 +34,9 @@ impl Default for player_settings{
         Self{
             _walk_speed:5.0,
             _sprint_speed:9.0,
-            _acceleration:10.0,
-            _deceleration:15.0,
-            _gravity:22.0,
+            _acceleration:35.0,
+            _deceleration:50.0,
+            _gravity:9.0,
         }
     }
 }
@@ -181,6 +182,7 @@ pub(crate) fn spawn_player(
 
     _commands.spawn((
         Camera3d::default(),
+        Msaa::Sample4,
         Projection::Perspective(PerspectiveProjection{
             near:0.1,
             far:1000.0,
@@ -383,21 +385,6 @@ pub(crate) fn player_update(
 
         _camera.translation+=_direction.normalize_or_zero()*_speed*_dt;
 
-        let _absolute=to_dvec(_camera.translation);
-        let _distance=_absolute.length();
-
-        if _distance>0.001{
-            let _direction=_absolute/_distance;
-
-            let _minimum=_res._planet.radius()
-                +_res._planet.surface_height_at(_direction)
-                +1.5;
-
-            if _distance<_minimum{
-                _camera.translation=to_vec(_direction*_minimum);
-            }
-        }
-
         let _look=Transform::from_translation(_camera.translation)
             .looking_at(
                 _camera.translation+_forward,
@@ -563,7 +550,7 @@ fn update_debug(
     let _output=format!(
         "PLAYER DEBUG\nFPS: {:.1}\nFRAME: {:.2} MS\nWORLD: {}\nMODE: {}\nPLANET RADIUS: {:.1} M\nPOSITION: {:.2} / {:.2} / {:.2}\nHEIGHT: {:.2} M\nSPEED: {:.2} M/S\nGROUNDED: {}\nGRAVITY: {:.2} M/S2\nLOADED CHUNKS: {}\nF4: FREE CAMERA\nF5: HIDE DEBUG",
         *_fps,
-        1000.0/(*_fps).max(0.1),
+        _delta*1000.0,
         if _res._generated{"READY"}else{"GENERATING"},
         if _state._freecam{"FREE CAMERA"}else{"PLAYER"},
         _res._planet.radius(),
