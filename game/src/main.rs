@@ -1,22 +1,27 @@
+
 #![allow(non_camel_case_types)]
 #![allow(non_upper_case_globals)]
 
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseScrollUnit,MouseWheel};
 use bevy::prelude::*;
+use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
+use bevy::window::PresentMode;
+use std::time::{SystemTime,UNIX_EPOCH};
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher,Hasher};
+
 mod player_controller;
 mod planet_mesh;
 mod planet_view;
 mod console;
 mod items;
-use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
+mod inventory;
+
 use planet_view::planet_plugin;
 use player_controller::player_controller_plugin;
 use console::console_plugin;
-use std::time::{SystemTime,UNIX_EPOCH};
-use std::collections::hash_map::RandomState;
-use std::hash::{BuildHasher,Hasher};
-use bevy::window::PresentMode;
+
 #[derive(States,Debug,Clone,Copy,Eq,PartialEq,Hash,Default)]
 enum AppState{
     #[default]
@@ -46,12 +51,12 @@ o888o o888o o888o `Y8bod88P"  `V88V"V8P' 8""888P'   "888" d888b    o888o `Y888""
     logo_style{
         _chance:50,
         _art:r#"
-d888888b d8b   db d8888b. db    db .d8888. d888888b d8888b. d888888b  .d8b.  db      d888888b d88888D d88888b 
-  `88'   888o  88 88  `8D 88    88 88'  YP `~~88~~' 88  `8D   `88'   d8' `8b 88        `88'   YP  d8' 88'     
-   88    88V8o 88 88   88 88    88 `8bo.      88    88oobY'    88    88ooo88 88         88       d8'  88ooooo 
-   88    88 V8o88 88   88 88    88   `Y8b.    88    88`8b      88    88~~~88 88         88      d8'   88~~~~~ 
-  .88.   88  V888 88  .8D 88b  d88 db   8D    88    88 `88.   .88.   88   88 88booo.   .88.    d8' db 88.     
-Y888888P VP   V8P Y8888D' ~Y8888P' `8888Y'    YP    88   YD Y888888P YP   YP Y88888P Y888888P d88888P Y88888P 
+d888888b d8b   db d8888b. db    db .d8888. d888888b d8888b. d888888b  .d8b.  db      d888888b d88888D d88888b
+  `88'   888o  88 88  `8D 88    88 88'  YP `~~88~~' 88  `8D   `88'   d8' `8b 88        `88'   YP  d8' 88'
+   88    88V8o 88 88   88 88    88 `8bo.      88    88oobY'    88    88ooo88 88         88       d8'  88ooooo
+   88    88 V8o88 88   88 88    88   `Y8b.    88    88`8b      88    88~~~88 88         88      d8'   88~~~~~
+  .88.   88  V888 88  .8D 88b  d88 db   8D    88    88 `88.   .88.   88   88 88booo.   .88.    d8' db 88.
+Y888888P VP   V8P Y8888D' ~Y8888P' `8888Y'    YP    88   YD Y888888P YP   YP Y88888P Y888888P d88888P Y88888P
 =============================================================================================================
 "#,
     },
@@ -83,6 +88,7 @@ fn select_logo()->String{
             _selected=_style._art;
             break;
         }
+
         _roll-=_style._chance as u64;
     }
 
@@ -92,21 +98,16 @@ fn select_logo()->String{
         .map(String::from)
         .collect();
 
-    let _width=_lines.iter()
-        .map(|_line|_line.chars().count())
-        .max()
-        .unwrap_or(0);
-
     if let Some(_first)=_lines.first_mut(){
-        let _padding=_width.saturating_sub(_first.chars().count());
-        _first.push_str(&" ".repeat(_padding+3));
-        _first.push_str(" ");
+        if !_first.trim_end().ends_with("prototype"){
+            _first.push_str("   prototype");
+        }
     }
 
     _lines.join("\n")
 }
 
-const _disclaimer:&str="DISCLAIMER: This game is in the prototype stage and may be unfinished. It is not suitable for people with epilepsy,\nmay not appeal to everyone, and contains scenes of violence, drug use, disturbing content, etc.";
+ const _disclaimer:&str="DISCLAIMER: This game is in the prototype stage and may be unfinished. It is not suitable for people with epilepsy,\nmay not appeal to everyone, and contains scenes of violence, drug use, disturbing content, etc.";
 
 const _green:Color=Color::srgb(0.25,1.0,0.35);
 
@@ -122,6 +123,8 @@ struct terminalstate{
     _animation_done:bool,
     _follow_bottom:bool,
     _active:bool,
+    _caret_timer:f32,
+    _caret_visible:bool,
 }
 
 #[derive(Component)]
@@ -144,13 +147,13 @@ fn main(){
 
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin{
-        primary_window:Some(Window{
-            title:"Industrialize".to_string(),
-            resolution:(1280,720).into(),
-            resizable:true,
-            present_mode:PresentMode::Mailbox,
-            ..default()
-        }),
+            primary_window:Some(Window{
+                title:"Industrialize".to_string(),
+                resolution:(1280,720).into(),
+                resizable:true,
+                present_mode:PresentMode::Mailbox,
+                ..default()
+            }),
             ..default()
         }))
         .add_plugins(FrameTimeDiagnosticsPlugin::default())
@@ -160,6 +163,7 @@ fn main(){
             player_controller_plugin,
             console_plugin,
             items::item_plugin,
+            inventory::inventory_plugin,
         ))
         .insert_resource(items::item_registry_resource(_item_registry))
         .insert_resource(terminalstate{
@@ -173,13 +177,15 @@ fn main(){
             _animation_done:false,
             _follow_bottom:true,
             _active:true,
+            _caret_timer:0.0,
+            _caret_visible:true,
         })
         .add_systems(Startup,setup_terminal)
         .add_systems(Update,(
             terminal_keyboard,
             update_terminal,
             scroll_terminal,
-        ).chain().run_if(in_state(AppState::Menu)))
+        ).chain())
         .run();
 }
 
@@ -188,17 +194,22 @@ fn setup_terminal(
     _asset_server:Res<AssetServer>,
     mut _state:ResMut<terminalstate>,
 ){
-    let _font:Handle<Font>=_asset_server.load("fonts/Iosevka.ttc");
+    let _font:Handle<Font>=_asset_server.load(
+        "fonts/Iosevka.ttc"
+    );
 
-let _logo=select_logo();
+    let _logo=select_logo();
 
-_state._intro=format!(
-    "{}\n{}\nType HELP to see available commands.\n",
-    _logo,
-    _disclaimer
-).chars().collect();
+    _state._intro=format!(
+        "{}\n{}\nType HELP to see available commands.\n",
+        _logo,
+        _disclaimer
+    ).chars().collect();
 
-    _commands.spawn((Camera2d,DespawnOnExit(AppState::Menu)));
+    _commands.spawn((
+        Camera2d,
+        DespawnOnExit(AppState::Menu),
+    ));
 
     _commands.spawn((
         Node{
@@ -292,6 +303,7 @@ _state._intro=format!(
     });
 }
 
+
 fn terminal_keyboard(
     mut _keyboard_events:MessageReader<KeyboardInput>,
     _keyboard:Res<ButtonInput<KeyCode>>,
@@ -300,7 +312,7 @@ fn terminal_keyboard(
     mut _terminal_query:Query<&mut Visibility,With<terminalroot>>,
     mut _next_state:ResMut<NextState<AppState>>,
 ){
-    if !_state._active||!_state._animation_done{
+    if !_state._active{
         return;
     }
 
@@ -316,7 +328,7 @@ fn terminal_keyboard(
                 && !_keyboard.pressed(KeyCode::AltRight)
             {
                 for _character in _text.chars(){
-                    if !_character.is_control(){
+                    if _character.is_ascii()&&!_character.is_control(){
                         _state._input.push(_character);
                     }
                 }
@@ -397,6 +409,7 @@ fn terminal_keyboard(
     }
 }
 
+
 fn update_terminal(
     _time:Res<Time>,
     mut _state:ResMut<terminalstate>,
@@ -407,8 +420,18 @@ fn update_terminal(
         return;
     }
 
+    let _dt=_time.delta_secs();
+
+    _state._caret_timer+=_dt;
+
+    if _state._caret_timer>=0.5{
+        _state._caret_timer-=0.5;
+        _state._caret_visible=!_state._caret_visible;
+    }
+
     if !_state._animation_done{
-        _state._animation_accumulator+=_time.delta_secs()*420.0;
+        _state._animation_accumulator+=_dt*420.0;
+
         let _new_chars=_state._animation_accumulator.floor() as usize;
 
         if _new_chars>0{
@@ -436,7 +459,9 @@ fn update_terminal(
     }
 
     if let Ok(mut _text)=_output_query.single_mut(){
-        _text.0=_output;
+        if _text.0!=_output{
+            _text.0=_output;
+        }
     }
 
     if let Ok(mut _text)=_prompt_query.single_mut(){
@@ -448,7 +473,12 @@ fn update_terminal(
             .rev()
             .collect();
 
-        _text.0=format!("> {}_",_visible);
+        let _caret=if _state._caret_visible{"_"}else{" "};
+        let _prompt=format!("> {}{}",_visible,_caret);
+
+        if _text.0!=_prompt{
+            _text.0=_prompt;
+        }
     }
 }
 
@@ -482,6 +512,7 @@ fn scroll_terminal(
         _position.y=_max;
     }
 }
+
 
 fn execute_command(_command:&str)->String{
     let _parts:Vec<&str>=_command.split_whitespace().collect();

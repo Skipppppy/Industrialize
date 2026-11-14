@@ -1,3 +1,4 @@
+
 use std::path::PathBuf;
 use bevy::prelude::*;
 use sim::items::item_registry;
@@ -5,7 +6,7 @@ use crate::AppState;
 
 mod spawn;
 
-pub(crate) use spawn::item_spawn_queue;
+pub(crate) use spawn::{item_spawn_queue,world_item};
 
 #[derive(Resource)]
 pub(crate) struct item_registry_resource(pub(crate) item_registry);
@@ -31,6 +32,7 @@ impl Plugin for item_plugin{
 pub(crate) fn item_data_path()->PathBuf{
     if let Some(_path)=std::env::var_os("INDUSTRIALIZE_ITEMS_PATH"){
         let _path=PathBuf::from(_path);
+
         if _path.is_dir(){
             return _path;
         }
@@ -39,13 +41,15 @@ pub(crate) fn item_data_path()->PathBuf{
     if let Ok(_executable)=std::env::current_exe(){
         if let Some(_directory)=_executable.parent(){
             let _path=_directory.join("assets/data/items");
+
             if _path.is_dir(){
                 return _path;
             }
         }
     }
 
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/data/items")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("assets/data/items")
 }
 
 pub(crate) fn load_item_registry()->Result<item_registry,String>{

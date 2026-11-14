@@ -5,10 +5,12 @@ use bevy::window::{CursorGrabMode,CursorOptions,PrimaryWindow};
 use sim::glam::DVec3;
 use crate::planet_view::planet_res;
 use crate::console::console_state;
+use crate::inventory::ui_mode_state;
 use crate::AppState;
 
 const _eye_height:f64=1.7;
-const _mouse_sensitivity:f32=0.002;
+const _mouse_sensitivity:f32=0.001;
+const _ui_mouse_sensitivity:f32=0.00015;
 
 #[derive(Resource)]
 pub struct player_observer{
@@ -27,6 +29,7 @@ pub(crate) struct player_settings{
     _acceleration:f64,
     _deceleration:f64,
     _gravity:f64,
+    pub _fov_degrees:f32,
 }
 
 impl Default for player_settings{
@@ -37,6 +40,7 @@ impl Default for player_settings{
             _acceleration:35.0,
             _deceleration:50.0,
             _gravity:9.0,
+            _fov_degrees:90.0,
         }
     }
 }
@@ -180,18 +184,19 @@ pub(crate) fn spawn_player(
         DespawnOnExit(AppState::Planet),
     ));
 
-    _commands.spawn((
-        Camera3d::default(),
-        Msaa::Sample4,
-        Projection::Perspective(PerspectiveProjection{
-            near:0.1,
-            far:1000.0,
-            ..default()
-        }),
-        _camera_transform,
-        player_camera,
-        DespawnOnExit(AppState::Planet),
-    ));
+_commands.spawn((
+    Camera3d::default(),
+    Msaa::Sample4,
+    Projection::Perspective(PerspectiveProjection{
+        fov:_settings._fov_degrees.to_radians(),
+        near:0.1,
+        far:1000.0,
+        ..default()
+    }),
+    _camera_transform,
+    player_camera,
+    DespawnOnExit(AppState::Planet),
+));
 
     _commands.spawn((
         Text::new(""),
@@ -244,6 +249,7 @@ pub(crate) fn player_update(
     _motion:Res<AccumulatedMouseMotion>,
     _res:Res<planet_res>,
     _settings:Res<player_settings>,
+    _ui_mode:Res<ui_mode_state>,
     mut _state:ResMut<player_state>,
     mut _observer:ResMut<player_observer>,
     mut _body:Single<
@@ -322,7 +328,10 @@ pub(crate) fn player_update(
         };
     }
 
-    if _keys.just_pressed(KeyCode::F4)&&_res._generated{
+    if !_ui_mode._enabled
+        &&_keys.just_pressed(KeyCode::F4)
+        &&_res._generated
+    {
         _state._freecam=!_state._freecam;
 
         if _state._freecam{
@@ -347,11 +356,17 @@ pub(crate) fn player_update(
     let _dt=_time.delta_secs().min(0.05);
     let _mouse_delta=_motion.delta;
 
+    let _mouse_sensitivity_current=if _ui_mode._enabled{
+        _ui_mouse_sensitivity
+    }else{
+        _mouse_sensitivity
+    };
+
     if _state._freecam{
-        _state._freecam_yaw+=_mouse_delta.x*_mouse_sensitivity;
+        _state._freecam_yaw+=_mouse_delta.x*_mouse_sensitivity_current;
 
         _state._freecam_pitch=(
-            _state._freecam_pitch-_mouse_delta.y*_mouse_sensitivity
+            _state._freecam_pitch-_mouse_delta.y*_mouse_sensitivity_current
         ).clamp(-1.54,1.54);
 
         let _cos_pitch=_state._freecam_pitch.cos();
@@ -370,12 +385,14 @@ pub(crate) fn player_update(
 
         let mut _direction=Vec3::ZERO;
 
-        if _keys.pressed(KeyCode::KeyW){_direction+=_forward;}
-        if _keys.pressed(KeyCode::KeyS){_direction-=_forward;}
-        if _keys.pressed(KeyCode::KeyD){_direction+=_right;}
-        if _keys.pressed(KeyCode::KeyA){_direction-=_right;}
-        if _keys.pressed(KeyCode::Space){_direction+=Vec3::Y;}
-        if _keys.pressed(KeyCode::ControlLeft){_direction-=Vec3::Y;}
+        if !_ui_mode._enabled{
+            if _keys.pressed(KeyCode::KeyW){_direction+=_forward;}
+            if _keys.pressed(KeyCode::KeyS){_direction-=_forward;}
+            if _keys.pressed(KeyCode::KeyD){_direction+=_right;}
+            if _keys.pressed(KeyCode::KeyA){_direction-=_right;}
+            if _keys.pressed(KeyCode::Space){_direction+=Vec3::Y;}
+            if _keys.pressed(KeyCode::ControlLeft){_direction-=Vec3::Y;}
+        }
 
         let _speed=if _keys.pressed(KeyCode::ShiftLeft){
             80.0
@@ -403,11 +420,11 @@ pub(crate) fn player_update(
 
     _heading=Quat::from_axis_angle(
         _up,
-        -_mouse_delta.x*_mouse_sensitivity,
+        -_mouse_delta.x*_mouse_sensitivity_current,
     )*_heading;
 
     _state._pitch=(
-        _state._pitch-_mouse_delta.y*_mouse_sensitivity
+        _state._pitch-_mouse_delta.y*_mouse_sensitivity_current
     ).clamp(-1.54,1.54);
 
     _state._heading=_heading;
@@ -415,43 +432,45 @@ pub(crate) fn player_update(
     let _right=_heading.cross(_up).normalize_or_zero();
     let mut _wish=Vec3::ZERO;
 
-    if _keys.pressed(KeyCode::KeyW){_wish+=_heading;}
-    if _keys.pressed(KeyCode::KeyS){_wish-=_heading;}
-    if _keys.pressed(KeyCode::KeyD){_wish+=_right;}
-    if _keys.pressed(KeyCode::KeyA){_wish-=_right;}
+    if !_ui_mode._enabled{
+        if _keys.pressed(KeyCode::KeyW){_wish+=_heading;}
+        if _keys.pressed(KeyCode::KeyS){_wish-=_heading;}
+        if _keys.pressed(KeyCode::KeyD){_wish+=_right;}
+        if _keys.pressed(KeyCode::KeyA){_wish-=_right;}
+    }
 
     _wish=_wish.normalize_or_zero();
-
-    let _speed=if _keys.pressed(KeyCode::ShiftLeft)
-        ||_keys.pressed(KeyCode::ShiftRight)
-    {
-        _settings._sprint_speed
-    }else{
-        _settings._walk_speed
-    };
 
     let _radial_speed=_state._velocity.dot(_up_d);
     let mut _horizontal_velocity=_state._velocity
         -_up_d*_radial_speed;
 
-    let _target_velocity=to_dvec(_wish)*_speed;
+    if !_ui_mode._enabled{
+        let _speed=if _keys.pressed(KeyCode::ShiftLeft)
+            ||_keys.pressed(KeyCode::ShiftRight)
+        {
+            _settings._sprint_speed
+        }else{
+            _settings._walk_speed
+        };
 
-    let _max_change=if _wish.length_squared()>0.001{
-        _settings._acceleration*_dt as f64
-    }else{
-        _settings._deceleration*_dt as f64
-    };
+        let _target_velocity=to_dvec(_wish)*_speed;
 
-    _horizontal_velocity=approach_vec(
-        _horizontal_velocity,
-        _target_velocity,
-        _max_change,
-    );
+        let _max_change=if _wish.length_squared()>0.001{
+            _settings._acceleration*_dt as f64
+        }else{
+            _settings._deceleration*_dt as f64
+        };
 
-    let _vertical_speed=_radial_speed;
+        _horizontal_velocity=approach_vec(
+            _horizontal_velocity,
+            _target_velocity,
+            _max_change,
+        );
+    }
 
     _state._velocity=_horizontal_velocity
-        +_up_d*_vertical_speed;
+        +_up_d*_radial_speed;
 
     _state._velocity-=_up_d
         *_res._surface_gravity
