@@ -397,10 +397,10 @@ pub(super) fn update_item_physics(
             continue;
         };
 
-        let _center_of_mass=_transform.translation
+        let _center=_transform.translation
             +_transform.rotation*_center_local;
 
-        let _up=_center_of_mass.normalize_or_zero();
+        let _up=_center.normalize_or_zero();
 
         if _up==Vec3::ZERO{
             continue;
@@ -409,7 +409,7 @@ pub(super) fn update_item_physics(
         let _planet_radius=_planet._planet.radius() as f32;
 
         let _gravity=(_planet._surface_gravity as f32)
-            *(_planet_radius/_center_of_mass.length().max(0.001)).powi(2);
+            *(_planet_radius/_center.length().max(0.001)).powi(2);
 
         _physics._velocity-=_up*_gravity*_dt;
 
@@ -422,202 +422,144 @@ pub(super) fn update_item_physics(
             _dt,
         );
 
-        let _size=_half*2.0;
-        let _mass=(8.0*_half.x*_half.y*_half.z).max(0.05);
+        let mut _minimum_gap=f32::MAX;
+        let mut _contact_direction=_up;
 
-        let _inverse_inertia=Vec3::new(
-            12.0/(_mass*(_size.y*_size.y+_size.z*_size.z).max(0.0001)),
-            12.0/(_mass*(_size.x*_size.x+_size.z*_size.z).max(0.0001)),
-            12.0/(_mass*(_size.x*_size.x+_size.y*_size.y).max(0.0001)),
-        );
-
-        let mut _contact_count=0u32;
-        let mut _support_normal=Vec3::ZERO;
-
-        for _pass in 0..2{
-            let _center_of_mass=_transform.translation
+        for _pass in 0..3{
+            let _center=_transform.translation
                 +_transform.rotation*_center_local;
 
-            let _up=_center_of_mass.normalize_or_zero();
+            let _up=_center.normalize_or_zero();
 
-            if _up==Vec3::ZERO{
+            let _points=support_points(
+                &_transform,
+                _center_local,
+                _half,
+                _up,
+            );
+
+            _minimum_gap=f32::MAX;
+
+            for _point in _points{
+                let _distance=_point.length();
+
+                if _distance<0.001{
+                    continue;
+                }
+
+                let _direction=_point/_distance;
+                let _gap=_distance-surface_radius(_planet,_direction);
+
+                if _gap<_minimum_gap{
+                    _minimum_gap=_gap;
+                    _contact_direction=_direction;
+                }
+            }
+
+            if _minimum_gap<0.001{
+                _transform.translation+=
+                    _contact_direction*(0.001-_minimum_gap);
+            }else{
                 break;
-            }
-
-            let _points=support_points(
-                &_transform,
-                _center_local,
-                _half,
-                _up,
-            );
-
-            let mut _deepest_penetration=0.0f32;
-            let mut _correction_direction=Vec3::ZERO;
-
-            for _point in _points{
-                let _distance=_point.length();
-
-                if _distance<0.001{
-                    continue;
-                }
-
-                let _direction=_point/_distance;
-                let _penetration=surface_radius(_planet,_direction)-_distance;
-
-                if _penetration>_deepest_penetration{
-                    _deepest_penetration=_penetration;
-                    _correction_direction=_direction;
-                }
-            }
-
-            if _deepest_penetration>0.001{
-                _transform.translation+=_correction_direction
-                    *(_deepest_penetration+0.001);
-            }
-
-            let _center_of_mass=_transform.translation
-                +_transform.rotation*_center_local;
-
-            let _up=_center_of_mass.normalize_or_zero();
-
-            let _points=support_points(
-                &_transform,
-                _center_local,
-                _half,
-                _up,
-            );
-
-            _contact_count=0;
-            _support_normal=Vec3::ZERO;
-
-            for _point in _points{
-                let _distance=_point.length();
-
-                if _distance<0.001{
-                    continue;
-                }
-
-                let _direction=_point/_distance;
-                let _ground_radius=surface_radius(_planet,_direction);
-                let _penetration=_ground_radius-_distance;
-
-                if _penetration< -0.015{
-                    continue;
-                }
-
-                _contact_count+=1;
-
-                let _normal=surface_normal(_planet,_direction);
-                _support_normal+=_normal;
-
-                let _contact_point=_point
-                    +_direction*_penetration.max(0.0);
-
-                let _lever=_contact_point-_center_of_mass;
-
-                let _contact_velocity=_physics._velocity
-                    +_physics._angular_velocity.cross(_lever);
-
-                let _normal_speed=_contact_velocity.dot(_normal);
-
-                let mut _normal_impulse=0.0;
-
-                if _normal_speed< -0.005{
-                    let _normal_mass=effective_mass(
-                        _normal,
-                        _lever,
-                        _transform.rotation,
-                        _inverse_inertia,
-                        _mass,
-                    ).max(0.0001);
-
-                    _normal_impulse=(-_normal_speed/_normal_mass).max(0.0);
-
-                    apply_impulse(
-                        &mut _physics,
-                        _normal*_normal_impulse,
-                        _lever,
-                        _transform.rotation,
-                        _inverse_inertia,
-                        _mass,
-                    );
-                }
-
-                let _contact_velocity=_physics._velocity
-                    +_physics._angular_velocity.cross(_lever);
-
-                let _tangent_velocity=_contact_velocity
-                    -_normal*_contact_velocity.dot(_normal);
-
-                let _tangent_speed=_tangent_velocity.length();
-
-                if _tangent_speed>0.001&&_normal_impulse>0.0{
-                    let _tangent=_tangent_velocity/_tangent_speed;
-
-                    let _tangent_mass=effective_mass(
-                        _tangent,
-                        _lever,
-                        _transform.rotation,
-                        _inverse_inertia,
-                        _mass,
-                    ).max(0.0001);
-
-                    let _friction_impulse=(-_tangent_speed/_tangent_mass)
-                        .clamp(
-                            -_normal_impulse*0.7,
-                            _normal_impulse*0.7,
-                        );
-
-                    apply_impulse(
-                        &mut _physics,
-                        _tangent*_friction_impulse,
-                        _lever,
-                        _transform.rotation,
-                        _inverse_inertia,
-                        _mass,
-                    );
-                }
             }
         }
 
-        _physics._grounded=_contact_count>0;
+        let _center=_transform.translation
+            +_transform.rotation*_center_local;
 
-        if _physics._grounded{
-            let _normal=_support_normal.normalize_or_zero();
+        let _up=_center.normalize_or_zero();
 
-            if _normal!=Vec3::ZERO{
-                let _normal_speed=_physics._velocity.dot(_normal);
+        let _points=support_points(
+            &_transform,
+            _center_local,
+            _half,
+            _up,
+        );
 
-                if _normal_speed<0.0{
-                    _physics._velocity-=_normal*_normal_speed;
-                }
+        _minimum_gap=f32::MAX;
+        _contact_direction=_up;
 
-                let _tangent_velocity=_physics._velocity
-                    -_normal*_physics._velocity.dot(_normal);
+        for _point in _points{
+            let _distance=_point.length();
 
-                let _friction=(1.0-(-4.0*_dt).exp()).clamp(0.0,1.0);
-
-                _physics._velocity-=_tangent_velocity*_friction;
+            if _distance<0.001{
+                continue;
             }
 
-            _physics._angular_velocity*=(-5.0*_dt).exp();
+            let _direction=_point/_distance;
+            let _gap=_distance-surface_radius(_planet,_direction);
 
-            let _linear_speed=_physics._velocity.length();
-            let _angular_speed=_physics._angular_velocity.length();
-
-            if _linear_speed<0.05&&_angular_speed<0.08{
-                _physics._sleep_timer+=_dt;
-            }else{
-                _physics._sleep_timer=0.0;
+            if _gap<_minimum_gap{
+                _minimum_gap=_gap;
+                _contact_direction=_direction;
             }
+        }
 
-            if _physics._sleep_timer>=0.45{
-                _physics._sleeping=true;
-                _physics._velocity=Vec3::ZERO;
-                _physics._angular_velocity=Vec3::ZERO;
-            }
+        _physics._grounded=_minimum_gap<=0.015;
+
+        if !_physics._grounded{
+            _physics._sleep_timer=0.0;
+            continue;
+        }
+
+        let _normal=surface_normal(
+            _planet,
+            _contact_direction,
+        );
+
+        if _normal==Vec3::ZERO{
+            _physics._grounded=false;
+            _physics._sleep_timer=0.0;
+            continue;
+        }
+
+        let _normal_speed=_physics._velocity.dot(_normal);
+
+        _physics._velocity-=_normal*_normal_speed;
+
+        let _gravity_vector=-_up*_gravity;
+
+        let _normal_load=(-_gravity_vector.dot(_normal)).max(0.0);
+
+        let _gravity_tangent=_gravity_vector
+            -_normal*_gravity_vector.dot(_normal);
+
+        let _tangent_velocity=_physics._velocity
+            -_normal*_physics._velocity.dot(_normal);
+
+        let _tangent_speed=_tangent_velocity.length();
+
+        let _can_stick=_gravity_tangent.length()
+            <=_normal_load*0.75;
+
+        if _can_stick&&_tangent_speed<0.18{
+            _physics._velocity-=_tangent_velocity;
+        }else if _tangent_speed>0.0001{
+            let _friction=(_normal_load*0.65*_dt)
+                .min(_tangent_speed);
+
+            _physics._velocity-=
+                _tangent_velocity/_tangent_speed*_friction;
+        }
+
+        _physics._angular_velocity*=(-12.0*_dt).exp();
+
+        let _linear_speed=_physics._velocity.length();
+        let _angular_speed=_physics._angular_velocity.length();
+
+        if _linear_speed<0.04
+            &&_angular_speed<0.05
+            &&_can_stick
+        {
+            _physics._sleep_timer+=_dt;
         }else{
             _physics._sleep_timer=0.0;
+        }
+
+        if _physics._sleep_timer>=0.3{
+            _physics._sleeping=true;
+            _physics._velocity=Vec3::ZERO;
+            _physics._angular_velocity=Vec3::ZERO;
         }
     }
 }

@@ -39,7 +39,7 @@ pub(crate) fn spawn_window(
             },
             ..default()
         },
-        BackgroundColor(Color::srgba(0.002,0.006,0.003,0.985)),
+        BackgroundColor(Color::srgba(0.0,0.0,0.0,0.0)),
         GlobalZIndex(_z_index),
         Pickable::IGNORE,
         ui_window{
