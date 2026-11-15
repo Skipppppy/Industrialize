@@ -36,9 +36,9 @@ struct logo_style{
 
 const _logo_styles:&[logo_style]=&[
     logo_style{
-        _chance:50,
+        _chance:99,
         _art:r#"
-ooooo                   .o8                           .             o8o            oooo   o8o           prototype
+ooooo                   .o8                           .             o8o            oooo   o8o        prototype
 `888'                  "888                         .o8             `"'            `888   `"'                       
  888  ooo. .oo.    .oooo888  oooo  oooo   .oooo.o .o888oo oooo d8b oooo   .oooo.    888  oooo    oooooooo  .ooooo.  
  888  `888P"Y88b  d88' `888  `888  `888  d88(  "8   888   `888""8P `888  `P  )88b   888  `888   d'""7d8P  d88' `88b 
@@ -49,15 +49,15 @@ o888o o888o o888o `Y8bod88P"  `V88V"V8P' 8""888P'   "888" d888b    o888o `Y888""
 "#,
     },
     logo_style{
-        _chance:50,
+        _chance:1,
         _art:r#"
 d888888b d8b   db d8888b. db    db .d8888. d888888b d8888b. d888888b  .d8b.  db      d888888b d88888D d88888b
-  `88'   888o  88 88  `8D 88    88 88'  YP `~~88~~' 88  `8D   `88'   d8' `8b 88        `88'   YP  d8' 88'
-   88    88V8o 88 88   88 88    88 `8bo.      88    88oobY'    88    88ooo88 88         88       d8'  88ooooo
-   88    88 V8o88 88   88 88    88   `Y8b.    88    88`8b      88    88~~~88 88         88      d8'   88~~~~~
-  .88.   88  V888 88  .8D 88b  d88 db   8D    88    88 `88.   .88.   88   88 88booo.   .88.    d8' db 88.
-Y888888P VP   V8P Y8888D' ~Y8888P' `8888Y'    YP    88   YD Y888888P YP   YP Y88888P Y888888P d88888P Y88888P
-=============================================================================================================
+  `88'   888o  88 88  `8D 88    88 88'  YP `~~88~~' 88  `8D   `88'   d8' `8b 88        `88'   YP  d8' 88'     
+   88    88V8o 88 88   88 88    88 `8bo.      88    88oobY'    88    88ooo88 88         88       d8'  88ooooo 
+   88    88 V8o88 88   88 88    88   `Y8b.    88    88`8b      88    88~~~88 88         88      d8'   88~~~~~ 
+  .88.   88  V888 88  .8D 88b  d88 db   8D    88    88 `88.   .88.   88   88 88booo.   .88.    d8' db 88.     
+Y888888P VP   V8P Y8888D' ~Y8888P' `8888Y'    YP    88   YD Y888888P YP   YP Y88888P Y888888P d88888P Y88888P 
+============================================================================================================= 
 "#,
     },
 ];
@@ -99,8 +99,8 @@ fn select_logo()->String{
         .collect();
 
     if let Some(_first)=_lines.first_mut(){
-        if !_first.trim_end().ends_with("prototype"){
-            _first.push_str("   prototype");
+        if !_first.trim_end().ends_with(" "){
+            _first.push_str(" ");
         }
     }
 
@@ -195,7 +195,7 @@ fn setup_terminal(
     mut _state:ResMut<terminalstate>,
 ){
     let _font:Handle<Font>=_asset_server.load(
-        "fonts/Iosevka.ttc"
+        "fonts/Terminus.ttf"
     );
 
     let _logo=select_logo();

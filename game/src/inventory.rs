@@ -11,9 +11,9 @@ use crate::items::{
 use crate::player_controller::player_update;
 use crate::AppState;
 
-const _pickup_distance:f32=3.5;
+const _pickup_distance:f32=4.0;
 const _pickup_alignment:f32=0.55;
-const _slot_size:f32=160.0;
+const _slot_size:f32=80.0;
 const _slot_pulse:f32=0.18;
 
 #[derive(Resource)]
@@ -141,12 +141,12 @@ fn spawn_hand_ui(
             position_type:PositionType::Absolute,
             left:px(0),
             right:px(0),
-            bottom:px(24),
+            bottom:px(48),
             width:percent(100),
             justify_content:JustifyContent::Center,
             align_items:AlignItems::Center,
             flex_direction:FlexDirection::Row,
-            column_gap:px(24),
+            column_gap:px(38),
             display:Display::None,
             ..default()
         },
