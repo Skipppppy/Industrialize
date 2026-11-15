@@ -11,6 +11,7 @@ use std::time::{SystemTime,UNIX_EPOCH};
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher,Hasher};
 
+mod ui_window;
 mod player_controller;
 mod planet_mesh;
 mod planet_view;

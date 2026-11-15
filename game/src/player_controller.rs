@@ -1,4 +1,3 @@
-
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode,CursorOptions,PrimaryWindow};
@@ -10,7 +9,6 @@ use crate::AppState;
 
 const _eye_height:f64=1.7;
 const _mouse_sensitivity:f32=0.001;
-const _ui_mouse_sensitivity:f32=0.00015;
 
 #[derive(Resource)]
 pub struct player_observer{
@@ -184,19 +182,19 @@ pub(crate) fn spawn_player(
         DespawnOnExit(AppState::Planet),
     ));
 
-_commands.spawn((
-    Camera3d::default(),
-    Msaa::Sample4,
-    Projection::Perspective(PerspectiveProjection{
-        fov:_settings._fov_degrees.to_radians(),
-        near:0.1,
-        far:1000.0,
-        ..default()
-    }),
-    _camera_transform,
-    player_camera,
-    DespawnOnExit(AppState::Planet),
-));
+    _commands.spawn((
+        Camera3d::default(),
+        Msaa::Sample4,
+        Projection::Perspective(PerspectiveProjection{
+            fov:_settings._fov_degrees.to_radians(),
+            near:0.1,
+            far:1000.0,
+            ..default()
+        }),
+        _camera_transform,
+        player_camera,
+        DespawnOnExit(AppState::Planet),
+    ));
 
     _commands.spawn((
         Text::new(""),
@@ -314,11 +312,20 @@ pub(crate) fn player_update(
         }
     }
 
+    if _ui_mode._enabled{
+        let _up_d=_state._position.normalize();
+
+        if _up_d.length_squared()>0.001{
+            let _radial_speed=_state._velocity.dot(_up_d);
+            _state._velocity=_up_d*_radial_speed;
+        }
+    }
+
     if _console.open||_console.suppress_player_input{
         return;
     }
 
-    if _keys.just_pressed(KeyCode::F5){
+    if !_ui_mode._enabled&&_keys.just_pressed(KeyCode::F5){
         _state._debug=!_state._debug;
 
         **_debug_visibility=if _state._debug{
@@ -354,19 +361,17 @@ pub(crate) fn player_update(
     }
 
     let _dt=_time.delta_secs().min(0.05);
-    let _mouse_delta=_motion.delta;
-
-    let _mouse_sensitivity_current=if _ui_mode._enabled{
-        _ui_mouse_sensitivity
+    let _mouse_delta=if _ui_mode._enabled{
+        Vec2::ZERO
     }else{
-        _mouse_sensitivity
+        _motion.delta
     };
 
     if _state._freecam{
-        _state._freecam_yaw+=_mouse_delta.x*_mouse_sensitivity_current;
+        _state._freecam_yaw+=_mouse_delta.x*_mouse_sensitivity;
 
         _state._freecam_pitch=(
-            _state._freecam_pitch-_mouse_delta.y*_mouse_sensitivity_current
+            _state._freecam_pitch-_mouse_delta.y*_mouse_sensitivity
         ).clamp(-1.54,1.54);
 
         let _cos_pitch=_state._freecam_pitch.cos();
@@ -420,11 +425,11 @@ pub(crate) fn player_update(
 
     _heading=Quat::from_axis_angle(
         _up,
-        -_mouse_delta.x*_mouse_sensitivity_current,
+        -_mouse_delta.x*_mouse_sensitivity,
     )*_heading;
 
     _state._pitch=(
-        _state._pitch-_mouse_delta.y*_mouse_sensitivity_current
+        _state._pitch-_mouse_delta.y*_mouse_sensitivity
     ).clamp(-1.54,1.54);
 
     _state._heading=_heading;
@@ -445,7 +450,9 @@ pub(crate) fn player_update(
     let mut _horizontal_velocity=_state._velocity
         -_up_d*_radial_speed;
 
-    if !_ui_mode._enabled{
+    if _ui_mode._enabled{
+        _horizontal_velocity=DVec3::ZERO;
+    }else{
         let _speed=if _keys.pressed(KeyCode::ShiftLeft)
             ||_keys.pressed(KeyCode::ShiftRight)
         {

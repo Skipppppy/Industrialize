@@ -1,4 +1,3 @@
-
 use std::path::PathBuf;
 use bevy::prelude::*;
 use sim::items::item_registry;
@@ -6,7 +5,10 @@ use crate::AppState;
 
 mod spawn;
 
-pub(crate) use spawn::{item_spawn_queue,world_item};
+pub(crate) use spawn::{
+    item_spawn_queue,
+    world_item,
+};
 
 #[derive(Resource)]
 pub(crate) struct item_registry_resource(pub(crate) item_registry);
