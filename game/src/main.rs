@@ -18,6 +18,7 @@ mod planet_view;
 mod console;
 mod items;
 mod inventory;
+mod debug;
 
 use planet_view::planet_plugin;
 use player_controller::player_controller_plugin;
@@ -165,6 +166,7 @@ fn main(){
             console_plugin,
             items::item_plugin,
             inventory::inventory_plugin,
+            debug::debug_plugin,
         ))
         .insert_resource(items::item_registry_resource(_item_registry))
         .insert_resource(terminalstate{

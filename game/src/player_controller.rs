@@ -1,3 +1,4 @@
+
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode,CursorOptions,PrimaryWindow};
@@ -8,7 +9,6 @@ use crate::inventory::ui_mode_state;
 use crate::AppState;
 
 const _eye_height:f64=1.7;
-const _mouse_sensitivity:f32=0.001;
 
 #[derive(Resource)]
 pub struct player_observer{
@@ -22,12 +22,14 @@ pub(crate) struct teleport_request{
 
 #[derive(Resource)]
 pub(crate) struct player_settings{
-    _walk_speed:f64,
-    _sprint_speed:f64,
-    _acceleration:f64,
-    _deceleration:f64,
-    _gravity:f64,
-    pub _fov_degrees:f32,
+    pub(crate) _walk_speed:f64,
+    pub(crate) _sprint_speed:f64,
+    pub(crate) _acceleration:f64,
+    pub(crate) _deceleration:f64,
+    pub(crate) _gravity:f64,
+    pub(crate) _fov_degrees:f32,
+    pub(crate) _mouse_sensitivity:f32,
+    pub(crate) _ui_mouse_sensitivity:f32,
 }
 
 impl Default for player_settings{
@@ -39,21 +41,23 @@ impl Default for player_settings{
             _deceleration:50.0,
             _gravity:9.0,
             _fov_degrees:90.0,
+            _mouse_sensitivity:0.001,
+            _ui_mouse_sensitivity:0.0002,
         }
     }
 }
 
 #[derive(Resource)]
 pub(crate) struct player_state{
-    _position:DVec3,
-    _velocity:DVec3,
-    _heading:Vec3,
-    _pitch:f32,
-    _grounded:bool,
-    _freecam:bool,
-    _debug:bool,
-    _freecam_yaw:f32,
-    _freecam_pitch:f32,
+    pub(crate) _position:DVec3,
+    pub(crate) _velocity:DVec3,
+    pub(crate) _heading:Vec3,
+    pub(crate) _pitch:f32,
+    pub(crate) _grounded:bool,
+    pub(crate) _freecam:bool,
+    pub(crate) _debug:bool,
+    pub(crate) _freecam_yaw:f32,
+    pub(crate) _freecam_pitch:f32,
 }
 
 #[derive(Component)]
@@ -62,21 +66,15 @@ pub(crate) struct player_body;
 #[derive(Component)]
 pub(crate) struct player_camera;
 
-#[derive(Component)]
-pub(crate) struct debug_hud;
-
 pub struct player_controller_plugin;
 
 impl Plugin for player_controller_plugin{
-    fn build(&self,app:&mut App){
-        app.init_resource::<player_settings>()
+    fn build(&self,_app:&mut App){
+        _app.init_resource::<player_settings>()
             .init_resource::<teleport_request>()
             .add_systems(
                 Update,
-                (
-                    player_update,
-                    update_debug,
-                ).chain().run_if(in_state(AppState::Planet)),
+                player_update.run_if(in_state(AppState::Planet)),
             )
             .add_systems(
                 OnExit(AppState::Planet),
@@ -186,34 +184,13 @@ pub(crate) fn spawn_player(
         Camera3d::default(),
         Msaa::Sample4,
         Projection::Perspective(PerspectiveProjection{
-            fov:_settings._fov_degrees.to_radians(),
+            fov:_settings._fov_degrees.clamp(30.0,120.0).to_radians(),
             near:0.1,
             far:1000.0,
             ..default()
         }),
         _camera_transform,
         player_camera,
-        DespawnOnExit(AppState::Planet),
-    ));
-
-    _commands.spawn((
-        Text::new(""),
-        TextFont{
-            font_size:FontSize::Px(14.0),
-            ..default()
-        },
-        TextColor(Color::srgb(0.15,1.0,0.25)),
-        Node{
-            position_type:PositionType::Absolute,
-            top:px(12),
-            right:px(12),
-            max_width:px(520),
-            padding:UiRect::all(px(10)),
-            ..default()
-        },
-        BackgroundColor(Color::srgba(0.0,0.02,0.0,0.85)),
-        Visibility::Hidden,
-        debug_hud,
         DespawnOnExit(AppState::Planet),
     ));
 
@@ -258,10 +235,16 @@ pub(crate) fn player_update(
         &mut Transform,
         (With<player_camera>,Without<player_body>),
     >,
-    mut _debug_visibility:Single<&mut Visibility,With<debug_hud>>,
+    mut _projection:Single<&mut Projection,With<player_camera>>,
     _console:Res<console_state>,
     mut _teleport:ResMut<teleport_request>,
 ){
+    if let Projection::Perspective(_perspective)=&mut **_projection{
+        _perspective.fov=_settings._fov_degrees
+            .clamp(30.0,120.0)
+            .to_radians();
+    }
+
     if let Some(_target)=_teleport.position.take(){
         let _distance=_target.length();
 
@@ -325,16 +308,6 @@ pub(crate) fn player_update(
         return;
     }
 
-    if !_ui_mode._enabled&&_keys.just_pressed(KeyCode::F5){
-        _state._debug=!_state._debug;
-
-        **_debug_visibility=if _state._debug{
-            Visibility::Visible
-        }else{
-            Visibility::Hidden
-        };
-    }
-
     if !_ui_mode._enabled
         &&_keys.just_pressed(KeyCode::F4)
         &&_res._generated
@@ -361,17 +334,19 @@ pub(crate) fn player_update(
     }
 
     let _dt=_time.delta_secs().min(0.05);
-    let _mouse_delta=if _ui_mode._enabled{
-        Vec2::ZERO
+    let _mouse_delta=_motion.delta;
+
+    let _mouse_sensitivity_current=if _ui_mode._enabled{
+        _settings._ui_mouse_sensitivity
     }else{
-        _motion.delta
+        _settings._mouse_sensitivity
     };
 
     if _state._freecam{
-        _state._freecam_yaw+=_mouse_delta.x*_mouse_sensitivity;
+        _state._freecam_yaw+=_mouse_delta.x*_mouse_sensitivity_current;
 
         _state._freecam_pitch=(
-            _state._freecam_pitch-_mouse_delta.y*_mouse_sensitivity
+            _state._freecam_pitch-_mouse_delta.y*_mouse_sensitivity_current
         ).clamp(-1.54,1.54);
 
         let _cos_pitch=_state._freecam_pitch.cos();
@@ -425,11 +400,11 @@ pub(crate) fn player_update(
 
     _heading=Quat::from_axis_angle(
         _up,
-        -_mouse_delta.x*_mouse_sensitivity,
+        -_mouse_delta.x*_mouse_sensitivity_current,
     )*_heading;
 
     _state._pitch=(
-        _state._pitch-_mouse_delta.y*_mouse_sensitivity
+        _state._pitch-_mouse_delta.y*_mouse_sensitivity_current
     ).clamp(-1.54,1.54);
 
     _state._heading=_heading;
@@ -529,68 +504,4 @@ pub(crate) fn player_update(
     );
 
     _observer._position=to_dvec(_camera.translation);
-}
-
-fn update_debug(
-    _time:Res<Time>,
-    _res:Res<planet_res>,
-    _state:Res<player_state>,
-    _observer:Res<player_observer>,
-    mut _text:Single<&mut Text,With<debug_hud>>,
-    mut _timer:Local<f32>,
-    mut _fps:Local<f32>,
-){
-    if !_state._debug{
-        return;
-    }
-
-    let _delta=_time.delta_secs().max(0.0001);
-    let _instant_fps=1.0/_delta;
-
-    *_fps=if *_fps<=0.0{
-        _instant_fps
-    }else{
-        *_fps*0.85+_instant_fps*0.15
-    };
-
-    *_timer+=_delta;
-
-    if *_timer<0.15{
-        return;
-    }
-
-    *_timer=0.0;
-
-    let _position=if _state._freecam{
-        _observer._position
-    }else{
-        _state._position
-    };
-
-    let _up=_position.normalize();
-
-    let _height=_position.length()
-        -_res._planet.radius()
-        -_res._planet.surface_height_at(_up);
-
-    let _output=format!(
-        "PLAYER DEBUG\nFPS: {:.1}\nFRAME: {:.2} MS\nWORLD: {}\nMODE: {}\nPLANET RADIUS: {:.1} M\nPOSITION: {:.2} / {:.2} / {:.2}\nHEIGHT: {:.2} M\nSPEED: {:.2} M/S\nGROUNDED: {}\nGRAVITY: {:.2} M/S2\nLOADED CHUNKS: {}\nF4: FREE CAMERA\nF5: HIDE DEBUG",
-        *_fps,
-        _delta*1000.0,
-        if _res._generated{"READY"}else{"GENERATING"},
-        if _state._freecam{"FREE CAMERA"}else{"PLAYER"},
-        _res._planet.radius(),
-        _position.x,
-        _position.y,
-        _position.z,
-        _height,
-        _state._velocity.length(),
-        _state._grounded,
-        _res._surface_gravity,
-        _res._loaded.len(),
-    );
-
-    if _text.as_str()!=_output{
-        _text.0=_output;
-    }
 }

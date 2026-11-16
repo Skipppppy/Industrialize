@@ -39,7 +39,7 @@ pub(crate) fn spawn_window(
             },
             ..default()
         },
-        BackgroundColor(Color::srgba(0.0,0.0,0.0,0.0)),
+        BackgroundColor(Color::srgba(0.0,0.0,0.0,1.0)),
         GlobalZIndex(_z_index),
         Pickable::IGNORE,
         ui_window{
@@ -60,7 +60,7 @@ pub(crate) fn spawn_window(
                 flex_shrink:0.0,
                 ..default()
             },
-            BackgroundColor(Color::srgb(0.02,0.12,0.035)),
+            BackgroundColor(Color::srgba(0.0,0.0,0.0,0.5)),
             RelativeCursorPosition::default(),
             ui_window_header{
                 _window,
