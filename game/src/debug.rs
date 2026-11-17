@@ -4,6 +4,7 @@ use crate::planet_view::planet_res;
 use crate::console::console_state;
 use crate::inventory::ui_mode_state;
 use crate::player_controller::{player_observer,player_state};
+use crate::simulation::simulation_state;
 use crate::AppState;
 
 #[derive(Component)]
@@ -73,10 +74,11 @@ fn toggle_debug(
 }
 
 fn update_debug(
-    _time:Res<Time>,
+    _time:Res<Time<Real>>,
     _res:Res<planet_res>,
     _state:Res<player_state>,
     _observer:Res<player_observer>,
+    _simulation:Res<simulation_state>,
     mut _text:Single<&mut Text,With<debug_hud>>,
     mut _timer:Local<f32>,
     mut _fps:Local<f32>,
@@ -114,8 +116,12 @@ fn update_debug(
         -_res._planet.radius()
         -_res._planet.surface_height_at(_up);
 
+    let _seconds=_simulation._clock.time_of_day_seconds() as u64;
+    let _hours=_seconds/3600;
+    let _minutes=(_seconds%3600)/60;
+
     let _output=format!(
-        "PLAYER DEBUG\nFPS: {:.1}\nFRAME: {:.2} MS\nWORLD: {}\nMODE: {}\nPLANET RADIUS: {:.1} M\nPOSITION: {:.2} / {:.2} / {:.2}\nHEIGHT: {:.2} M\nSPEED: {:.2} M/S\nGROUNDED: {}\nGRAVITY: {:.2} M/S2\nLOADED CHUNKS: {}\nF4: FREE CAMERA\nF5: HIDE DEBUG",
+        "PLAYER DEBUG\nFPS: {:.1}\nFRAME: {:.2} MS\nWORLD: {}\nMODE: {}\nPLANET RADIUS: {:.1} M\nPOSITION: {:.2} / {:.2} / {:.2}\nHEIGHT: {:.2} M\nSPEED: {:.2} M/S\nGROUNDED: {}\nGRAVITY: {:.2} M/S2\nLOADED CHUNKS: {}\n\nSIMULATION\nTICK: {}\nDAY: {}\nTIME: {:02}:{:02}\nSTATE: {}\nTIME SCALE: {:.2}X\nDAYLIGHT: {:.3}\nSTAR VISIBILITY: {:.3}\n\nF4: FREE CAMERA\nF5: HIDE DEBUG",
         *_fps,
         _delta*1000.0,
         if _res._generated{"READY"}else{"GENERATING"},
@@ -129,6 +135,14 @@ fn update_debug(
         _state._grounded,
         _res._surface_gravity,
         _res._loaded.len(),
+        _simulation._last_tick._index,
+        _simulation._clock.day(),
+        _hours,
+        _minutes,
+        if _simulation._paused{"PAUSED"}else{"RUNNING"},
+        _simulation._speed,
+        _simulation._clock.daylight(),
+        _simulation._clock.star_visibility(),
     );
 
     if _text.as_str()!=_output{

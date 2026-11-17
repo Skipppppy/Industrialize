@@ -38,7 +38,7 @@ pub struct stream_settings{
 impl Default for stream_settings{
     fn default()->Self{
         Self{
-            _view_distance:600.0,
+            _view_distance:300.0,
             _budget:2,
         }
     }

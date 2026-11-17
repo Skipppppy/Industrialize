@@ -1,3 +1,4 @@
+
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseScrollUnit,MouseWheel};
 use bevy::input::ButtonState;
@@ -6,6 +7,7 @@ use bevy::window::{CursorGrabMode,CursorOptions,PrimaryWindow};
 
 use crate::items::{item_registry_resource,item_spawn_queue};
 use crate::player_controller::{player_update,teleport_request};
+use crate::simulation::simulation_state;
 use crate::AppState;
 
 use sim::items::item_id;
@@ -138,11 +140,12 @@ fn spawn_console(
 fn console_update(
     _item_registry:Res<item_registry_resource>,
     mut _item_spawn_queue:ResMut<item_spawn_queue>,
-    _time:Res<Time>,
+    _time:Res<Time<Real>>,
     _keys:Res<ButtonInput<KeyCode>>,
     mut _keyboard:MessageReader<KeyboardInput>,
     mut _mouse_wheel:MessageReader<MouseWheel>,
     mut _state:ResMut<console_state>,
+    mut _simulation:ResMut<simulation_state>,
     mut _teleport:ResMut<teleport_request>,
     mut _panel:Single<(&mut Node,&mut Visibility),With<console_panel>>,
     mut _display:Single<
@@ -246,6 +249,7 @@ fn console_update(
                     &mut _item_spawn_queue,
                     &_command,
                     &mut _state,
+                    &mut _simulation,
                     &mut _teleport,
                 );
 
@@ -343,6 +347,20 @@ fn argument_hint(_input:&str)->&'static str{
         };
     }
 
+    if _name.eq_ignore_ascii_case("time"){
+        return match _parts.len(){
+            1=>"pause | resume | speed <value> | set HH:MM",
+            2=>"enter pause, resume, speed or set",
+            3 if _parts[1].eq_ignore_ascii_case("speed")=>"time multiplier: 0.1–10",
+            3 if _parts[1].eq_ignore_ascii_case("set")=>"time in HH:MM format",
+            _=>"",
+        };
+    }
+
+    if _name.eq_ignore_ascii_case("tick")&&_parts.len()==1{
+        return "step — advance one clock tick while paused";
+    }
+
     ""
 }
 
@@ -362,6 +380,7 @@ fn execute_command(
     _item_spawn_queue:&mut item_spawn_queue,
     _raw:&str,
     _state:&mut console_state,
+    _simulation:&mut simulation_state,
     _teleport:&mut teleport_request,
 ){
     let _command=_raw.trim();
@@ -388,6 +407,13 @@ fn execute_command(
         push_line(_state,"cls - clear console".to_string());
         push_line(_state,"tp <x> <y> <z> - teleport to coordinates".to_string());
         push_line(_state,"spawn item <parent_id> <sub_id> [quantity|-] [durability|-]".to_string());
+        push_line(_state,"time - show world time and simulation state".to_string());
+        push_line(_state,"time pause - pause simulation".to_string());
+        push_line(_state,"time resume - resume simulation".to_string());
+        push_line(_state,"time speed <value> - set simulation speed (0.1-10)".to_string());
+        push_line(_state,"time set HH:MM - set time of day".to_string());
+        push_line(_state,"tick - show current simulation tick".to_string());
+        push_line(_state,"tick step - advance one clock tick while paused".to_string());
         return;
     }
 
@@ -453,9 +479,149 @@ fn execute_command(
         return;
     }
 
+    if _name.eq_ignore_ascii_case("time"){
+        command_time(_args,_state,_simulation);
+        return;
+    }
+
+    if _name.eq_ignore_ascii_case("tick"){
+        command_tick(_args,_state,_simulation);
+        return;
+    }
+
     push_line(
         _state,
         format!("Unknown command: {}",_name),
+    );
+}
+
+fn command_time(
+    _args:&str,
+    _state:&mut console_state,
+    _simulation:&mut simulation_state,
+){
+    let _parts=_args.split_whitespace().collect::<Vec<_>>();
+
+    if _parts.is_empty(){
+        let _seconds=_simulation._clock.time_of_day_seconds() as u64;
+
+        push_line(
+            _state,
+            format!(
+                "Time: {:02}:{:02} | Day: {} | {} | Speed: {:.2}x",
+                _seconds/3600,
+                (_seconds%3600)/60,
+                _simulation._clock.day(),
+                if _simulation._paused{"PAUSED"}else{"RUNNING"},
+                _simulation._speed,
+            ),
+        );
+        return;
+    }
+
+    match _parts[0].to_ascii_lowercase().as_str(){
+        "pause"=>{
+            _simulation._paused=true;
+            push_line(_state,"Simulation paused.".to_string());
+        }
+        "resume"=>{
+            _simulation._paused=false;
+            push_line(_state,"Simulation resumed.".to_string());
+        }
+        "speed"=>{
+            let Some(_value)=_parts.get(1)else{
+                push_line(
+                    _state,
+                    format!("Current speed: {:.2}x",_simulation._speed),
+                );
+                return;
+            };
+
+            match _value.parse::<f32>(){
+                Ok(_speed) if _speed.is_finite()&&_speed>=0.1&&_speed<=10.0=>{
+                    _simulation._speed=_speed;
+                    push_line(
+                        _state,
+                        format!("Time scale set to {:.2}x",_speed),
+                    );
+                }
+                _=>{
+                    push_line(
+                        _state,
+                        "Speed must be between 0.1 and 10.0.".to_string(),
+                    );
+                }
+            }
+        }
+        "set"=>{
+            let Some(_value)=_parts.get(1)else{
+                push_line(_state,"Usage: time set HH:MM".to_string());
+                return;
+            };
+
+            let _time=_value.split(':').collect::<Vec<_>>();
+
+            if _time.len()!=2{
+                push_line(_state,"Usage: time set HH:MM".to_string());
+                return;
+            }
+
+            let _hours=_time[0].parse::<u32>();
+            let _minutes=_time[1].parse::<u32>();
+
+            match (_hours,_minutes){
+                (Ok(_hours),Ok(_minutes)) if _hours<24&&_minutes<60=>{
+                    _simulation._clock.set_time_of_day_seconds(
+                        (_hours*3600+_minutes*60) as f64,
+                    );
+
+                    push_line(
+                        _state,
+                        format!("Time set to {:02}:{:02}.",_hours,_minutes),
+                    );
+                }
+                _=>{
+                    push_line(_state,"Invalid time. Use HH:MM.".to_string());
+                }
+            }
+        }
+        _=>{
+            push_line(
+                _state,
+                "Usage: time [pause|resume|speed <value>|set HH:MM]".to_string(),
+            );
+        }
+    }
+}
+
+fn command_tick(
+    _args:&str,
+    _state:&mut console_state,
+    _simulation:&mut simulation_state,
+){
+    let _parts=_args.split_whitespace().collect::<Vec<_>>();
+
+    if _parts.first().is_some_and(|_value|_value.eq_ignore_ascii_case("step")){
+        if !_simulation._paused{
+            push_line(
+                _state,
+                "Pause the simulation before stepping.".to_string(),
+            );
+            return;
+        }
+
+        _simulation._step_requested=true;
+
+        push_line(
+            _state,
+            "One simulation clock tick requested.".to_string(),
+        );
+        return;
+    }
+
+    push_line(
+        _state,
+        format!("Current tick: {}",_simulation._last_tick._index),
     );
 }
 

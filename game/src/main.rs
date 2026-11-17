@@ -20,6 +20,7 @@ mod items;
 mod inventory;
 mod debug;
 mod sky;
+mod simulation;
 
 use planet_view::planet_plugin;
 use player_controller::player_controller_plugin;
@@ -169,6 +170,7 @@ fn main(){
             inventory::inventory_plugin,
             debug::debug_plugin,
             sky::sky_plugin,
+            simulation::simulation_plugin,
         ))
         .insert_resource(items::item_registry_resource(_item_registry))
         .insert_resource(terminalstate{
