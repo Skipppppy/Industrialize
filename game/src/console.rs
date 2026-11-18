@@ -140,13 +140,13 @@ fn spawn_console(
 fn console_update(
     _item_registry:Res<item_registry_resource>,
     mut _item_spawn_queue:ResMut<item_spawn_queue>,
-    _time:Res<Time<Real>>,
+    _time:Res<Time>,
     _keys:Res<ButtonInput<KeyCode>>,
     mut _keyboard:MessageReader<KeyboardInput>,
     mut _mouse_wheel:MessageReader<MouseWheel>,
     mut _state:ResMut<console_state>,
-    mut _simulation:ResMut<simulation_state>,
     mut _teleport:ResMut<teleport_request>,
+    mut _simulation:ResMut<simulation_state>,
     mut _panel:Single<(&mut Node,&mut Visibility),With<console_panel>>,
     mut _display:Single<
         &mut Text,
@@ -249,8 +249,8 @@ fn console_update(
                     &mut _item_spawn_queue,
                     &_command,
                     &mut _state,
-                    &mut _simulation,
                     &mut _teleport,
+                    &mut _simulation,
                 );
 
                 _state._scroll_offset=0;
@@ -308,7 +308,7 @@ fn console_update(
     _hint_text.0=argument_hint(&_state._input).to_string();
 
     if _state._show_initial_hint&&_state._input.is_empty(){
-        _input_text.0="> Type 'help' to see available commands.".to_string();
+        _input_text.0="> Type 'HELP' to see available commands.".to_string();
         _input_color.0=Color::srgb(0.5,0.5,0.5);
     }else{
         _input_text.0=format!("> {}_",_state._input);
@@ -347,18 +347,14 @@ fn argument_hint(_input:&str)->&'static str{
         };
     }
 
-    if _name.eq_ignore_ascii_case("time"){
+    if _name.eq_ignore_ascii_case("tick"){
         return match _parts.len(){
-            1=>"pause | resume | speed <value> | set HH:MM",
-            2=>"enter pause, resume, speed or set",
-            3 if _parts[1].eq_ignore_ascii_case("speed")=>"time multiplier: 0.1–10",
-            3 if _parts[1].eq_ignore_ascii_case("set")=>"time in HH:MM format",
+            1=>"pause, resume, step or set <absolute_tick>",
+            2 if _parts[1].eq_ignore_ascii_case("set")=>{
+                "absolute tick number"
+            }
             _=>"",
         };
-    }
-
-    if _name.eq_ignore_ascii_case("tick")&&_parts.len()==1{
-        return "step — advance one clock tick while paused";
     }
 
     ""
@@ -380,8 +376,8 @@ fn execute_command(
     _item_spawn_queue:&mut item_spawn_queue,
     _raw:&str,
     _state:&mut console_state,
-    _simulation:&mut simulation_state,
     _teleport:&mut teleport_request,
+    _simulation:&mut simulation_state,
 ){
     let _command=_raw.trim();
 
@@ -402,18 +398,16 @@ fn execute_command(
     let _args=_split.next().unwrap_or("").trim();
 
     if _name.eq_ignore_ascii_case("help"){
-        push_line(_state,"help - show available commands".to_string());
-        push_line(_state,"echo <text> - display text".to_string());
-        push_line(_state,"cls - clear console".to_string());
-        push_line(_state,"tp <x> <y> <z> - teleport to coordinates".to_string());
-        push_line(_state,"spawn item <parent_id> <sub_id> [quantity|-] [durability|-]".to_string());
-        push_line(_state,"time - show world time and simulation state".to_string());
-        push_line(_state,"time pause - pause simulation".to_string());
-        push_line(_state,"time resume - resume simulation".to_string());
-        push_line(_state,"time speed <value> - set simulation speed (0.1-10)".to_string());
-        push_line(_state,"time set HH:MM - set time of day".to_string());
-        push_line(_state,"tick - show current simulation tick".to_string());
-        push_line(_state,"tick step - advance one clock tick while paused".to_string());
+        push_line(_state,"HELP - show available commands".to_string());
+        push_line(_state,"ECHO <text> - display text".to_string());
+        push_line(_state,"CLS - clear console".to_string());
+        push_line(_state,"TP <x> <y> <z> - teleport to coordinates".to_string());
+        push_line(_state,"SPAWN ITEM <parent_id> <sub_id> [quantity|-] [durability|-]".to_string());
+        push_line(_state,"TICK - show current simulation tick".to_string());
+        push_line(_state,"TICK PAUSE - pause simulation".to_string());
+        push_line(_state,"TICK RESUME - resume simulation".to_string());
+        push_line(_state,"TICK STEP - advance exactly one tick".to_string());
+        push_line(_state,"TICK SET <absolute_tick> - set simulation tick".to_string());
         return;
     }
 
@@ -432,6 +426,15 @@ fn execute_command(
         return;
     }
 
+    if _name.eq_ignore_ascii_case("tick"){
+        command_tick(
+            _args,
+            _state,
+            _simulation,
+        );
+        return;
+    }
+
     if _name.eq_ignore_ascii_case("cls"){
         _state._output.clear();
         _state._scroll_offset=0;
@@ -444,7 +447,7 @@ fn execute_command(
         if _coordinates.len()!=3{
             push_line(
                 _state,
-                "Usage: tp <x> <y> <z>".to_string(),
+                "Usage: TP <x> <y> <z>".to_string(),
             );
             return;
         }
@@ -471,21 +474,11 @@ fn execute_command(
             _=>{
                 push_line(
                     _state,
-                    "Invalid coordinates. Use: tp <x> <y> <z>".to_string(),
+                    "Invalid coordinates. Use: TP <x> <y> <z>".to_string(),
                 );
             }
         }
 
-        return;
-    }
-
-    if _name.eq_ignore_ascii_case("time"){
-        command_time(_args,_state,_simulation);
-        return;
-    }
-
-    if _name.eq_ignore_ascii_case("tick"){
-        command_tick(_args,_state,_simulation);
         return;
     }
 
@@ -495,105 +488,6 @@ fn execute_command(
     );
 }
 
-fn command_time(
-    _args:&str,
-    _state:&mut console_state,
-    _simulation:&mut simulation_state,
-){
-    let _parts=_args.split_whitespace().collect::<Vec<_>>();
-
-    if _parts.is_empty(){
-        let _seconds=_simulation._clock.time_of_day_seconds() as u64;
-
-        push_line(
-            _state,
-            format!(
-                "Time: {:02}:{:02} | Day: {} | {} | Speed: {:.2}x",
-                _seconds/3600,
-                (_seconds%3600)/60,
-                _simulation._clock.day(),
-                if _simulation._paused{"PAUSED"}else{"RUNNING"},
-                _simulation._speed,
-            ),
-        );
-        return;
-    }
-
-    match _parts[0].to_ascii_lowercase().as_str(){
-        "pause"=>{
-            _simulation._paused=true;
-            push_line(_state,"Simulation paused.".to_string());
-        }
-        "resume"=>{
-            _simulation._paused=false;
-            push_line(_state,"Simulation resumed.".to_string());
-        }
-        "speed"=>{
-            let Some(_value)=_parts.get(1)else{
-                push_line(
-                    _state,
-                    format!("Current speed: {:.2}x",_simulation._speed),
-                );
-                return;
-            };
-
-            match _value.parse::<f32>(){
-                Ok(_speed) if _speed.is_finite()&&_speed>=0.1&&_speed<=10.0=>{
-                    _simulation._speed=_speed;
-                    push_line(
-                        _state,
-                        format!("Time scale set to {:.2}x",_speed),
-                    );
-                }
-                _=>{
-                    push_line(
-                        _state,
-                        "Speed must be between 0.1 and 10.0.".to_string(),
-                    );
-                }
-            }
-        }
-        "set"=>{
-            let Some(_value)=_parts.get(1)else{
-                push_line(_state,"Usage: time set HH:MM".to_string());
-                return;
-            };
-
-            let _time=_value.split(':').collect::<Vec<_>>();
-
-            if _time.len()!=2{
-                push_line(_state,"Usage: time set HH:MM".to_string());
-                return;
-            }
-
-            let _hours=_time[0].parse::<u32>();
-            let _minutes=_time[1].parse::<u32>();
-
-            match (_hours,_minutes){
-                (Ok(_hours),Ok(_minutes)) if _hours<24&&_minutes<60=>{
-                    _simulation._clock.set_time_of_day_seconds(
-                        (_hours*3600+_minutes*60) as f64,
-                    );
-
-                    push_line(
-                        _state,
-                        format!("Time set to {:02}:{:02}.",_hours,_minutes),
-                    );
-                }
-                _=>{
-                    push_line(_state,"Invalid time. Use HH:MM.".to_string());
-                }
-            }
-        }
-        _=>{
-            push_line(
-                _state,
-                "Usage: time [pause|resume|speed <value>|set HH:MM]".to_string(),
-            );
-        }
-    }
-}
-
 fn command_tick(
     _args:&str,
     _state:&mut console_state,
@@ -601,11 +495,70 @@ fn command_tick(
 ){
     let _parts=_args.split_whitespace().collect::<Vec<_>>();
 
-    if _parts.first().is_some_and(|_value|_value.eq_ignore_ascii_case("step")){
+    if _parts.is_empty(){
+        let (_hour,_minute)=_simulation._clock.time_of_day();
+
+        push_line(
+            _state,
+            format!("TICK: {}",_simulation._clock.tick_index()),
+        );
+        push_line(
+            _state,
+            format!("DAY: {}",_simulation._clock.day()+1),
+        );
+        push_line(
+            _state,
+            format!("CLOCK: {:02}:{:02}",_hour,_minute),
+        );
+        push_line(
+            _state,
+            format!(
+                "STATE: {}",
+                if _simulation._paused{"PAUSED"}else{"RUNNING"},
+            ),
+        );
+        push_line(
+            _state,
+            "TICK RATE: 60 TPS".to_string(),
+        );
+        return;
+    }
+
+    if _parts[0].eq_ignore_ascii_case("pause"){
+        _simulation._paused=true;
+        _simulation._step_requested=false;
+
+        push_line(
+            _state,
+            "Simulation paused.".to_string(),
+        );
+        return;
+    }
+
+    if _parts[0].eq_ignore_ascii_case("resume"){
+        _simulation._paused=false;
+        _simulation._step_requested=false;
+
+        push_line(
+            _state,
+            "Simulation resumed.".to_string(),
+        );
+        return;
+    }
+
+    if _parts[0].eq_ignore_ascii_case("step"){
         if !_simulation._paused{
             push_line(
                 _state,
-                "Pause the simulation before stepping.".to_string(),
+                "Pause simulation before stepping.".to_string(),
+            );
+            return;
+        }
+
+        if _simulation._step_requested{
+            push_line(
+                _state,
+                "A tick is already queued.".to_string(),
             );
             return;
         }
@@ -614,14 +567,53 @@ fn command_tick(
 
         push_line(
             _state,
-            "One simulation clock tick requested.".to_string(),
+            "One tick queued.".to_string(),
+        );
+        return;
+    }
+
+    if _parts[0].eq_ignore_ascii_case("set"){
+        if !_simulation._paused{
+            push_line(
+                _state,
+                "Pause simulation before setting the tick.".to_string(),
+            );
+            return;
+        }
+
+        let Some(_value)=_parts.get(1)else{
+            push_line(
+                _state,
+                "Usage: TICK SET <absolute_tick>".to_string(),
+            );
+            return;
+        };
+
+        let _tick=match _value.parse::<u64>(){
+            Ok(_tick)=>_tick,
+            Err(_)=>{
+                push_line(
+                    _state,
+                    "Invalid tick value.".to_string(),
+                );
+                return;
+            }
+        };
+
+        _simulation._last_tick=_simulation._clock.set_tick(_tick);
+        _simulation._tick_advanced=false;
+        _simulation._step_requested=false;
+
+        push_line(
+            _state,
+            format!("Tick set to {}.",_tick),
         );
         return;
     }
 
     push_line(
         _state,
-        format!("Current tick: {}",_simulation._last_tick._index),
+        "Usage: TICK [PAUSE|RESUME|STEP|SET <absolute_tick>]".to_string(),
     );
 }
 
@@ -639,7 +631,7 @@ fn command_spawn_item(
     {
         push_line(
             _state,
-            "Usage: spawn item <parent_id> <sub_id> [quantity|-] [durability|-]".to_string(),
+            "Usage: SPAWN ITEM <parent_id> <sub_id> [quantity|-] [durability|-]".to_string(),
         );
         return;
     }

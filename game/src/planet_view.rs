@@ -1,12 +1,15 @@
+
 use std::collections::{HashMap,HashSet};
 
 use bevy::image::{ImageAddressMode,ImageLoaderSettings};
 use bevy::prelude::*;
-
 use sim::glam::DVec3;
 use sim::planet::{ChunkKey,Planet,PlanetParams};
 
-use crate::player_controller::{self,player_observer};
+use crate::player_controller::{
+    self,
+    player_observer,
+};
 use crate::planet_mesh;
 use crate::AppState;
 
@@ -45,7 +48,7 @@ impl Default for stream_settings{
 }
 
 #[derive(Component)]
-struct planet_light;
+pub(crate) struct planet_light;
 
 pub struct planet_plugin;
 
@@ -76,7 +79,7 @@ fn spawn_planet(
 ){
     let _planet=Planet::new(PlanetParams{
         radius:3000.0,
-        cells_per_face:4096,
+        cells_per_face:2048,
         chunk_cells:32,
         seed:1,
         amplitude:40.0,
@@ -112,7 +115,7 @@ fn spawn_planet(
     _commands.spawn((
         DirectionalLight{
             illuminance:5000.0,
-            shadow_maps_enabled:false,
+            shadow_maps_enabled:true,
             ..default()
         },
         Transform::from_xyz(300.0,1500.0,200.0)
@@ -142,6 +145,7 @@ fn stream_chunks(
     _observer:Res<player_observer>,
     mut _scan_timer:Local<f32>,
     mut _candidate_keys:Local<Vec<ChunkKey>>,
+    mut _keep_keys:Local<HashSet<ChunkKey>>,
 ){
     let _pos=_observer._position;
 
@@ -157,14 +161,20 @@ fn stream_chunks(
 
     if *_scan_timer>=0.15||_candidate_keys.is_empty(){
         *_scan_timer=0.0;
+
         *_candidate_keys=_res._planet.chunks_near(_dir,_view)
+            .into_iter()
+            .map(|(_key,_)|_key)
+            .collect();
+
+        *_keep_keys=_res._planet.chunks_near(_dir,_unload)
             .into_iter()
             .map(|(_key,_)|_key)
             .collect();
     }
 
     let _far:Vec<ChunkKey>=_res._loaded.keys().copied()
-        .filter(|_key|_res._planet.chunk_gap(*_key,_dir)>_unload)
+        .filter(|_key|!_keep_keys.contains(_key))
         .collect();
 
     for _key in _far{
