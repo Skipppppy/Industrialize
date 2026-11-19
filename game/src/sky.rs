@@ -13,9 +13,10 @@ use crate::planet_view::planet_light;
 use crate::simulation::simulation_state;
 use crate::AppState;
 
-const _skybox_brightness:f32=120.0;
-const _sun_illuminance:f32=2600.0;
-const _sun_angular_cos:f32=0.9990;
+const _sun_illuminance:f32=8000.0;
+const _ambient_brightness:f32=6.0;
+const _skybox_brightness:f32=65.0;
+const _sun_radius_cos:f32=0.9990;
 
 #[derive(Resource)]
 pub(crate) struct sky_settings{
@@ -54,8 +55,8 @@ pub(crate) struct sky_plugin;
 impl Plugin for sky_plugin{
     fn build(&self,_app:&mut App){
         _app.insert_resource(GlobalAmbientLight{
-            color:Color::srgb(0.28,0.32,0.42),
-            brightness:28.0,
+            color:Color::srgb(0.22,0.25,0.34),
+            brightness:_ambient_brightness,
             ..default()
         })
             .init_resource::<sky_settings>()
@@ -114,14 +115,15 @@ fn create_skybox(
     let _size=128u32;
     let mut _data=vec![0u8;(_size*_size*6*4) as usize];
 
+    let _sun_direction=_sun_direction.normalize_or_zero();
     let _sun_elevation=_up.dot(_sun_direction);
 
-    let _day=smooth_step(-0.10,0.20,_sun_elevation);
+    let _day=smooth_step(-0.12,0.18,_sun_elevation);
     let _night=1.0-_day;
 
     let _twilight=1.0-smooth_step(
         0.015,
-        0.26,
+        0.22,
         _sun_elevation.abs(),
     );
 
@@ -131,11 +133,8 @@ fn create_skybox(
     let _night_zenith=Vec3::new(0.001,0.002,0.008);
     let _night_horizon=Vec3::new(0.004,0.008,0.018);
 
-    let _twilight_zenith=Vec3::new(0.12,0.065,0.15);
-    let _twilight_horizon=Vec3::new(0.78,0.24,0.075);
-
-    let _sunrise_color=Vec3::new(1.0,0.48,0.19);
-    let _day_sun_color=Vec3::new(1.0,0.82,0.55);
+    let _twilight_zenith=Vec3::new(0.16,0.065,0.12);
+    let _twilight_horizon=Vec3::new(0.78,0.25,0.075);
 
     for _face in 0..6u32{
         for _y in 0.._size{
@@ -170,22 +169,44 @@ fn create_skybox(
                     _day,
                 );
 
-                let _twilight_weight=_twilight*(
-                    1.0-smooth_step(
-                        0.14,
-                        0.95,
-                        _sky_height,
-                    )
-                );
-
-                _color=_color.lerp(
-                    _twilight_color,
-                    _twilight_weight,
-                );
-
-                let _sun_alignment=_direction.dot(_sun_direction);
-
                 if _height>0.0{
+                    let _sun_alignment=_direction.dot(
+                        _sun_direction
+                    );
+
+                    let _near_sun=smooth_step(
+                        0.94,
+                        0.9995,
+                        _sun_alignment,
+                    );
+
+                    let _horizon_mask=1.0-smooth_step(
+                        0.0,
+                        0.75,
+                        _sky_height,
+                    );
+
+                    let _twilight_weight=
+                        _near_sun
+                        *_horizon_mask
+                        *_twilight;
+
+                    _color=_color.lerp(
+                        _twilight_color,
+                        _twilight_weight,
+                    );
+
+                    let _glow=_near_sun.powf(3.0)
+                        *_twilight
+                        *_horizon_mask
+                        *0.35;
+
+                    _color+=Vec3::new(
+                        0.30,
+                        0.075,
+                        0.018,
+                    )*_glow;
+
                     let _star_hash=hash(
                         _face.wrapping_mul(0x9e3779b9)
                         ^_x.wrapping_mul(0x85ebca6b)
@@ -200,29 +221,19 @@ fn create_skybox(
                         _color+=Vec3::splat(_star_strength);
                     }
 
-                    let _near_sun=smooth_step(
-                        0.90,
-                        0.998,
-                        _sun_alignment,
-                    );
-
-                    let _sun_glow=_near_sun
-                        *_twilight
-                        *0.45;
-
-                    _color+=Vec3::new(
-                        0.30,
-                        0.075,
-                        0.018,
-                    )*_sun_glow;
-
-                    if _sun_elevation>0.0
-                        &&_sun_alignment>_sun_angular_cos
+                    if _sun_elevation>-0.06
+                        &&_sun_alignment>_sun_radius_cos
                     {
-                        _color=_sunrise_color.lerp(
-                            _day_sun_color,
+                        let _sun_color=Vec3::new(
+                            1.0,
+                            0.45,
+                            0.18,
+                        ).lerp(
+                            Vec3::new(1.0,0.88,0.68),
                             _day,
                         );
+
+                        _color=_sun_color;
                     }
                 }
 
@@ -315,7 +326,7 @@ fn update_space_skybox(
     if _needs_update{
         let _sun_direction=Vec3::from_array(
             _simulation._clock.sun_direction()
-        );
+        ).normalize_or_zero();
 
         if let Some(mut _image)=_images.get_mut(&_handle){
             *_image=create_skybox(
@@ -353,24 +364,45 @@ fn update_space_skybox(
     }
 }
 
+
+fn interpolated_sun_direction(
+    _simulation:&simulation_state,
+    _fixed_time:&Time<Fixed>,
+)->Vec3{
+    let _clock=&_simulation._clock;
+
+    let _phase=(
+        _clock.cycle_tick() as f64
+        +_fixed_time.overstep_fraction_f64()
+    )/_clock.cycle_ticks() as f64;
+
+    let _angle=_phase*std::f64::consts::TAU;
+
+    Vec3::new(
+        _angle.cos() as f32,
+        _angle.sin() as f32,
+        0.0,
+    ).normalize_or_zero()
+}
+
 fn update_planet_lighting(
     _simulation:Res<simulation_state>,
+    _fixed_time:Res<Time<Fixed>>,
     _settings:Res<sky_settings>,
-    _camera:Single<&Transform,With<Camera3d>>,
     mut _ambient:ResMut<GlobalAmbientLight>,
     mut _lights:Query<
         (&mut DirectionalLight,&mut Transform),
-        (With<planet_light>,Without<Camera3d>),
+        With<planet_light>,
     >,
 ){
-    let _sun_direction=Vec3::from_array(
-        _simulation._clock.sun_direction()
-    ).normalize_or_zero();
+    let _sun_direction=interpolated_sun_direction(
+        &_simulation,
+        &_fixed_time,
+    );
 
-    let _daylight=_simulation._clock.daylight().clamp(0.0,1.0);
-
-    _ambient.color=Color::srgb(0.28,0.32,0.42);
-    _ambient.brightness=28.0+27.0*_daylight;
+    if _sun_direction==Vec3::ZERO{
+        return;
+    }
 
     let _target=_settings._planet_center;
 
@@ -380,14 +412,20 @@ fn update_planet_lighting(
         Vec3::Y
     };
 
+    _ambient.brightness=18.0;
+
+    let _light_anchor=_target+Vec3::Y*10000.0;
+
     for (mut _light,mut _transform) in &mut _lights{
-        _light.illuminance=_sun_illuminance*_daylight;
-        _light.shadow_maps_enabled=true;
+        _light.illuminance=8000.0;
+        _light.shadow_maps_enabled=false;
+        _light.shadow_depth_bias=0.04;
+        _light.shadow_normal_bias=2.5;
 
         *_transform=Transform::from_translation(
-            _target+_sun_direction*10000.0
+            _light_anchor
         ).looking_at(
-            _target,
+            _light_anchor-_sun_direction,
             _look_up,
         );
     }

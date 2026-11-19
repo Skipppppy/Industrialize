@@ -2,6 +2,7 @@
 use std::collections::{HashMap,HashSet};
 
 use bevy::image::{ImageAddressMode,ImageLoaderSettings};
+use bevy::light::cascade::CascadeShadowConfigBuilder;
 use bevy::prelude::*;
 use sim::glam::DVec3;
 use sim::planet::{ChunkKey,Planet,PlanetParams};
@@ -107,19 +108,27 @@ fn spawn_planet(
     let _material=_materials.add(StandardMaterial{
         base_color:Color::WHITE,
         base_color_texture:Some(_texture),
-        perceptual_roughness:0.98,
+        perceptual_roughness:1.0,
         metallic:0.0,
+        reflectance:0.0,
         ..default()
     });
 
     _commands.spawn((
         DirectionalLight{
-            illuminance:5000.0,
+            illuminance:8000.0,
             shadow_maps_enabled:true,
             ..default()
         },
-        Transform::from_xyz(300.0,1500.0,200.0)
-            .looking_at(Vec3::ZERO,Vec3::Y),
+        Transform::from_xyz(0.0,10000.0,0.0)
+            .looking_at(Vec3::new(0.0,9999.0,0.0),Vec3::Z),
+        CascadeShadowConfigBuilder{
+            num_cascades:1,
+            minimum_distance:0.1,
+            maximum_distance:400.0,
+            first_cascade_far_bound:400.0,
+            overlap_proportion:0.2,
+        }.build(),
         planet_light,
         DespawnOnExit(AppState::Planet),
     ));
