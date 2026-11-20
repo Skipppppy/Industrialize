@@ -1,8 +1,12 @@
-
 use std::collections::{HashMap,HashSet};
 
 use bevy::image::{ImageAddressMode,ImageLoaderSettings};
 use bevy::light::cascade::CascadeShadowConfigBuilder;
+use bevy::light::{
+    DirectionalLightShadowMap,
+    NotShadowCaster,
+    NotShadowReceiver,
+};
 use bevy::prelude::*;
 use sim::glam::DVec3;
 use sim::planet::{ChunkKey,Planet,PlanetParams};
@@ -51,11 +55,17 @@ impl Default for stream_settings{
 #[derive(Component)]
 pub(crate) struct planet_light;
 
+#[derive(Component)]
+pub(crate) struct sun_visual;
+
 pub struct planet_plugin;
 
 impl Plugin for planet_plugin{
     fn build(&self,_app:&mut App){
         _app.init_resource::<stream_settings>()
+            .insert_resource(DirectionalLightShadowMap{
+                size:4096,
+            })
             .add_systems(
                 OnEnter(AppState::Planet),
                 (
@@ -75,6 +85,7 @@ impl Plugin for planet_plugin{
 fn spawn_planet(
     mut _commands:Commands,
     mut _materials:ResMut<Assets<StandardMaterial>>,
+    mut _meshes:ResMut<Assets<Mesh>>,
     _asset_server:Res<AssetServer>,
     _settings:Res<stream_settings>,
 ){
@@ -101,12 +112,13 @@ fn spawn_planet(
         .with_settings::<ImageLoaderSettings>(|_settings|{
             _settings.sampler
                 .get_or_init_descriptor()
-                .set_address_mode(ImageAddressMode::Repeat);
+                .set_address_mode(ImageAddressMode::Repeat)
+                .set_anisotropic_filter(16);
         })
         .load("textures/grass.jpeg");
 
     let _material=_materials.add(StandardMaterial{
-        base_color:Color::WHITE,
+        base_color:Color::srgb(0.72,0.72,0.72),
         base_color_texture:Some(_texture),
         perceptual_roughness:1.0,
         metallic:0.0,
@@ -114,19 +126,44 @@ fn spawn_planet(
         ..default()
     });
 
+    let _sun_mesh=_meshes.add(
+        Sphere::new(1.0).mesh().uv(128,64)
+    );
+
+    let _sun_material=_materials.add(StandardMaterial{
+        base_color:Color::srgb(1.0,0.72,0.42),
+        emissive:LinearRgba::rgb(6.0,2.8,0.9),
+        unlit:true,
+        fog_enabled:false,
+        ..default()
+    });
+
+    _commands.spawn((
+        Mesh3d(_sun_mesh),
+        MeshMaterial3d(_sun_material),
+        Transform::from_scale(Vec3::splat(18.0)),
+        Visibility::Hidden,
+        sun_visual,
+        NotShadowCaster,
+        NotShadowReceiver,
+        DespawnOnExit(AppState::Planet),
+    ));
+
     _commands.spawn((
         DirectionalLight{
-            illuminance:8000.0,
+            color:Color::WHITE,
+            illuminance:10000.0,
             shadow_maps_enabled:true,
+            shadow_depth_bias:0.03,
+            shadow_normal_bias:1.2,
             ..default()
         },
-        Transform::from_xyz(0.0,10000.0,0.0)
-            .looking_at(Vec3::new(0.0,9999.0,0.0),Vec3::Z),
+        Transform::IDENTITY.looking_to(Vec3::NEG_Y,Vec3::Z),
         CascadeShadowConfigBuilder{
-            num_cascades:1,
+            num_cascades:4,
             minimum_distance:0.1,
-            maximum_distance:400.0,
-            first_cascade_far_bound:400.0,
+            maximum_distance:300.0,
+            first_cascade_far_bound:12.0,
             overlap_proportion:0.2,
         }.build(),
         planet_light,

@@ -1,14 +1,17 @@
-
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode,CursorOptions,PrimaryWindow};
 use sim::glam::DVec3;
+use sim::planet::Planet;
 use crate::planet_view::planet_res;
 use crate::console::console_state;
 use crate::inventory::ui_mode_state;
 use crate::AppState;
 
 const _eye_height:f64=1.7;
+const _ground_offset:f64=0.03;
+const _camera_smooth_speed:f64=18.0;
+const _camera_snap_distance:f64=1.5;
 
 #[derive(Resource)]
 pub struct player_observer{
@@ -58,6 +61,7 @@ pub(crate) struct player_state{
     pub(crate) _debug:bool,
     pub(crate) _freecam_yaw:f32,
     pub(crate) _freecam_pitch:f32,
+    pub(crate) _camera_radius:f64,
 }
 
 #[derive(Component)]
@@ -124,6 +128,50 @@ fn approach_vec(_current:DVec3,_target:DVec3,_max_delta:f64)->DVec3{
     }
 }
 
+fn ground_radius(_planet:&Planet,_direction:DVec3)->f64{
+    let _up=_direction.normalize_or_zero();
+
+    if _up==DVec3::ZERO{
+        return _planet.radius();
+    }
+
+    let _reference=if _up.y.abs()<0.9{
+        DVec3::Y
+    }else{
+        DVec3::X
+    };
+
+    let _tangent_x=_reference.cross(_up).normalize_or_zero();
+    let _tangent_z=_up.cross(_tangent_x).normalize_or_zero();
+    let _step=1.2/_planet.radius().max(1.0);
+
+    let _offsets:[(f64,f64);9]=[
+        (0.0,0.0),
+        (1.0,0.0),
+        (-1.0,0.0),
+        (0.0,1.0),
+        (0.0,-1.0),
+        (1.0,1.0),
+        (-1.0,1.0),
+        (1.0,-1.0),
+        (-1.0,-1.0),
+    ];
+
+    let mut _sum=0.0;
+
+    for (_ox,_oz) in _offsets{
+        let _sample=(
+            _up
+            +_tangent_x*_ox*_step
+            +_tangent_z*_oz*_step
+        ).normalize();
+
+        _sum+=_planet.surface_height_at(_sample);
+    }
+
+    _planet.radius()+_sum/9.0
+}
+
 fn set_camera_rotation(
     _camera:&mut Transform,
     _heading:Vec3,
@@ -163,10 +211,9 @@ pub(crate) fn spawn_player(
 
     let _up=DVec3::Y;
 
-    let _surface_radius=_res._planet.radius()
-        +_res._planet.surface_height_at(_up);
+    let _surface_radius=ground_radius(&_res._planet,_up);
 
-    let _position=_up*(_surface_radius+0.03);
+    let _position=_up*(_surface_radius+_ground_offset);
     let _position_vec=to_vec(_position);
     let _up_vec=Vec3::Y;
     let _eye=_position_vec+_up_vec*_eye_height as f32;
@@ -186,7 +233,7 @@ pub(crate) fn spawn_player(
         Projection::Perspective(PerspectiveProjection{
             fov:_settings._fov_degrees.clamp(30.0,120.0).to_radians(),
             near:0.1,
-            far:1000.0,
+            far:5000.0,
             ..default()
         }),
         _camera_transform,
@@ -204,6 +251,7 @@ pub(crate) fn spawn_player(
         _debug:false,
         _freecam_yaw:0.0,
         _freecam_pitch:0.0,
+        _camera_radius:_position.length(),
     });
 
     _commands.insert_resource(player_observer{
@@ -251,10 +299,8 @@ pub(crate) fn player_update(
         if _target.is_finite()&&_distance>0.001{
             let _up_d=_target.normalize();
 
-            let _surface_radius=_res._planet.radius()
-                +_res._planet.surface_height_at(_up_d);
-
-            let _minimum=_surface_radius+0.03;
+            let _minimum=ground_radius(&_res._planet,_up_d)
+                +_ground_offset;
 
             _state._position=if _distance<_minimum{
                 _up_d*_minimum
@@ -265,6 +311,7 @@ pub(crate) fn player_update(
             _state._velocity=DVec3::ZERO;
             _state._grounded=_distance<=_minimum;
             _state._freecam=false;
+            _state._camera_radius=_state._position.length();
 
             let _player_up=to_vec(_state._position.normalize());
 
@@ -325,6 +372,7 @@ pub(crate) fn player_update(
 
             _state._heading=tangent_forward(_forward,_up);
             _state._pitch=_forward.dot(_up).clamp(-1.0,1.0).asin();
+            _state._camera_radius=_state._position.length();
         }
     }
 
@@ -451,12 +499,16 @@ pub(crate) fn player_update(
         );
     }
 
+    let _was_grounded=_state._grounded;
+
     _state._velocity=_horizontal_velocity
         +_up_d*_radial_speed;
 
-    _state._velocity-=_up_d
-        *_res._surface_gravity
-        *_dt as f64;
+    if !_was_grounded{
+        _state._velocity-=_up_d
+            *_res._surface_gravity
+            *_dt as f64;
+    }
 
     let _velocity=_state._velocity;
     _state._position+=_velocity*_dt as f64;
@@ -464,13 +516,23 @@ pub(crate) fn player_update(
     let _new_up=_state._position.normalize();
 
     if _new_up.length_squared()>0.001{
-        let _surface_radius=_res._planet.radius()
-            +_res._planet.surface_height_at(_new_up);
+        let _ground=ground_radius(&_res._planet,_new_up)
+            +_ground_offset;
 
         let _feet_radius=_state._position.length();
 
-        if _feet_radius<=_surface_radius+0.03{
-            _state._position=_new_up*(_surface_radius+0.03);
+        let _snap_distance=0.15
+            +_horizontal_velocity.length()*_dt as f64*2.0;
+
+        let _on_ground=_feet_radius<=_ground
+            ||(
+                _was_grounded
+                &&_radial_speed<=0.0
+                &&_feet_radius<=_ground+_snap_distance
+            );
+
+        if _on_ground{
+            _state._position=_new_up*_ground;
 
             let _new_radial_speed=_state._velocity.dot(_new_up);
 
@@ -484,8 +546,22 @@ pub(crate) fn player_update(
         }
     }
 
-    let _player_up=to_vec(_state._position.normalize());
+    let _player_up_d=_state._position.normalize();
+    let _player_up=to_vec(_player_up_d);
     let _player_position=to_vec(_state._position);
+
+    let _target_radius=_state._position.length();
+    let _radius_difference=_target_radius-_state._camera_radius;
+
+    let _blend=if _state._grounded
+        &&_radius_difference.abs()<_camera_snap_distance
+    {
+        1.0-(-_camera_smooth_speed*_dt as f64).exp()
+    }else{
+        1.0
+    };
+
+    _state._camera_radius+=_radius_difference*_blend;
 
     _body.translation=_player_position;
     _body.rotation=Quat::from_rotation_arc(
@@ -493,7 +569,7 @@ pub(crate) fn player_update(
         _player_up,
     );
 
-    _camera.translation=_player_position
+    _camera.translation=to_vec(_player_up_d*_state._camera_radius)
         +_player_up*_eye_height as f32;
 
     set_camera_rotation(
