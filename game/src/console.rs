@@ -1,4 +1,3 @@
-
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseScrollUnit,MouseWheel};
 use bevy::input::ButtonState;
@@ -357,6 +356,10 @@ fn argument_hint(_input:&str)->&'static str{
         };
     }
 
+    if _name.eq_ignore_ascii_case("time")&&_parts.len()==1{
+        return "dawn, morning, day, evening, sunset, night, midnight, predawn or HH:MM";
+    }
+
     ""
 }
 
@@ -408,6 +411,7 @@ fn execute_command(
         push_line(_state,"TICK RESUME - resume simulation".to_string());
         push_line(_state,"TICK STEP - advance exactly one tick".to_string());
         push_line(_state,"TICK SET <absolute_tick> - set simulation tick".to_string());
+        push_line(_state,"TIME <word|HH:MM> - set time of day (dawn, morning, day, evening, sunset, night, midnight, predawn)".to_string());
         return;
     }
 
@@ -428,6 +432,15 @@ fn execute_command(
 
     if _name.eq_ignore_ascii_case("tick"){
         command_tick(
+            _args,
+            _state,
+            _simulation,
+        );
+        return;
+    }
+
+    if _name.eq_ignore_ascii_case("time"){
+        command_time(
             _args,
             _state,
             _simulation,
@@ -485,6 +498,51 @@ fn execute_command(
     push_line(
         _state,
         format!("Unknown command: {}",_name),
+    );
+}
+
+fn command_time(
+    _args:&str,
+    _state:&mut console_state,
+    _simulation:&mut simulation_state,
+){
+    if _args.is_empty(){
+        let (_hour,_minute)=_simulation._clock.time_of_day();
+
+        push_line(
+            _state,
+            format!("CLOCK: {:02}:{:02}",_hour,_minute),
+        );
+        push_line(
+            _state,
+            "Usage: TIME <dawn|morning|day|evening|sunset|night|midnight|predawn|HH:MM>".to_string(),
+        );
+        return;
+    }
+
+    let Some((_hour,_minute))=_simulation._clock.preset_time(_args)else{
+        push_line(
+            _state,
+            "Unknown time. Use: dawn, morning, day, evening, sunset, night, midnight, predawn or HH:MM".to_string(),
+        );
+        return;
+    };
+
+    _simulation._last_tick=_simulation._clock.set_time_of_day(
+        _hour,
+        _minute,
+    );
+    _simulation._tick_advanced=false;
+    _simulation._step_requested=false;
+
+    push_line(
+        _state,
+        format!(
+            "Time set to {:02}:{:02} (tick {}).",
+            _hour,
+            _minute,
+            _simulation._clock.tick_index(),
+        ),
     );
 }
 

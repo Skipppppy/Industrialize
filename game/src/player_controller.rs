@@ -10,8 +10,10 @@ use crate::AppState;
 
 const _eye_height:f64=1.7;
 const _ground_offset:f64=0.03;
-const _camera_smooth_speed:f64=18.0;
-const _camera_snap_distance:f64=1.5;
+const _capsule_radius:f64=0.3;
+const _camera_smooth_speed:f64=14.0;
+const _camera_snap_distance:f64=2.5;
+const _camera_smooth_limit:f64=0.6;
 
 #[derive(Resource)]
 pub struct player_observer{
@@ -143,7 +145,9 @@ fn ground_radius(_planet:&Planet,_direction:DVec3)->f64{
 
     let _tangent_x=_reference.cross(_up).normalize_or_zero();
     let _tangent_z=_up.cross(_tangent_x).normalize_or_zero();
-    let _step=1.2/_planet.radius().max(1.0);
+    let _step=_capsule_radius/_planet.radius().max(1.0);
+
+    let _diagonal=std::f64::consts::FRAC_1_SQRT_2;
 
     let _offsets:[(f64,f64);9]=[
         (0.0,0.0),
@@ -151,13 +155,13 @@ fn ground_radius(_planet:&Planet,_direction:DVec3)->f64{
         (-1.0,0.0),
         (0.0,1.0),
         (0.0,-1.0),
-        (1.0,1.0),
-        (-1.0,1.0),
-        (1.0,-1.0),
-        (-1.0,-1.0),
+        (_diagonal,_diagonal),
+        (-_diagonal,_diagonal),
+        (_diagonal,-_diagonal),
+        (-_diagonal,-_diagonal),
     ];
 
-    let mut _sum=0.0;
+    let mut _highest=f64::MIN;
 
     for (_ox,_oz) in _offsets{
         let _sample=(
@@ -166,10 +170,10 @@ fn ground_radius(_planet:&Planet,_direction:DVec3)->f64{
             +_tangent_z*_oz*_step
         ).normalize();
 
-        _sum+=_planet.surface_height_at(_sample);
+        _highest=_highest.max(_planet.surface_height_at(_sample));
     }
 
-    _planet.radius()+_sum/9.0
+    _planet.radius()+_highest
 }
 
 fn set_camera_rotation(
@@ -499,10 +503,16 @@ pub(crate) fn player_update(
         );
     }
 
-    let _was_grounded=_state._grounded;
+        let _was_grounded=_state._grounded;
+
+    let _carried_radial=if _was_grounded{
+        0.0
+    }else{
+        _radial_speed
+    };
 
     _state._velocity=_horizontal_velocity
-        +_up_d*_radial_speed;
+        +_up_d*_carried_radial;
 
     if !_was_grounded{
         _state._velocity-=_up_d
@@ -520,14 +530,12 @@ pub(crate) fn player_update(
             +_ground_offset;
 
         let _feet_radius=_state._position.length();
-
-        let _snap_distance=0.15
-            +_horizontal_velocity.length()*_dt as f64*2.0;
+        let _travel=_horizontal_velocity.length()*_dt as f64;
+        let _snap_distance=1.0+_travel*6.0;
 
         let _on_ground=_feet_radius<=_ground
             ||(
                 _was_grounded
-                &&_radial_speed<=0.0
                 &&_feet_radius<=_ground+_snap_distance
             );
 
@@ -535,10 +543,7 @@ pub(crate) fn player_update(
             _state._position=_new_up*_ground;
 
             let _new_radial_speed=_state._velocity.dot(_new_up);
-
-            if _new_radial_speed<0.0{
-                _state._velocity-=_new_up*_new_radial_speed;
-            }
+            _state._velocity-=_new_up*_new_radial_speed;
 
             _state._grounded=true;
         }else{
@@ -553,9 +558,12 @@ pub(crate) fn player_update(
     let _target_radius=_state._position.length();
     let _radius_difference=_target_radius-_state._camera_radius;
 
-    let _blend=if _state._grounded
+    let _smooth=(
+        _state._grounded
         &&_radius_difference.abs()<_camera_snap_distance
-    {
+    )||_radius_difference.abs()<_camera_smooth_limit;
+
+    let _blend=if _smooth{
         1.0-(-_camera_smooth_speed*_dt as f64).exp()
     }else{
         1.0

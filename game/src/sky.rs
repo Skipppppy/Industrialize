@@ -1,5 +1,6 @@
 use bevy::asset::RenderAssetUsages;
-use bevy::light::{GlobalAmbientLight,Skybox};
+use bevy::light::{GlobalAmbientLight,NotShadowCaster,NotShadowReceiver,Skybox};
+use bevy::mesh::PrimitiveTopology;
 use bevy::prelude::*;
 use bevy::render::render_resource::{
     Extent3d,
@@ -10,6 +11,8 @@ use bevy::render::render_resource::{
 };
 
 use crate::planet_view::{
+    moon_light,
+    moon_visual,
     planet_light,
     sun_visual,
 };
@@ -17,12 +20,20 @@ use crate::simulation::simulation_state;
 use crate::AppState;
 
 const _sun_illuminance:f32=10000.0;
+const _moon_illuminance:f32=700.0;
 const _skybox_day_brightness:f32=2500.0;
 const _skybox_night_brightness:f32=30.0;
 const _ambient_day_brightness:f32=130.0;
 const _ambient_night_brightness:f32=8.0;
+const _ambient_moon_boost:f32=10.0;
+const _ambient_twilight_boost:f32=120.0;
+const _twilight_light_lift:f32=0.45;
 const _sun_distance:f32=900.0;
 const _sun_angular_radius:f32=0.02;
+const _moon_distance:f32=880.0;
+const _moon_angular_radius:f32=0.012;
+const _star_distance:f32=1500.0;
+const _star_count:u32=3000;
 
 #[derive(Resource)]
 pub(crate) struct sky_settings{
@@ -56,6 +67,9 @@ struct skybox_state{
     _last_sun:Vec3,
 }
 
+#[derive(Component)]
+struct star_visual;
+
 pub(crate) struct sky_plugin;
 
 impl Plugin for sky_plugin{
@@ -69,13 +83,19 @@ impl Plugin for sky_plugin{
             .init_resource::<skybox_state>()
             .add_systems(
                 OnEnter(AppState::Planet),
-                spawn_skybox,
+                (
+                    spawn_skybox,
+                    spawn_stars,
+                ),
             )
             .add_systems(
                 Update,
                 (
                     update_planet_lighting,
+                    update_moon_light,
                     update_sun_visual,
+                    update_moon_visual,
+                    update_stars,
                     update_space_skybox,
                 ).chain().run_if(in_state(AppState::Planet)),
             );
@@ -166,12 +186,6 @@ fn create_skybox(
         0.015,
         0.20,
         _sun_elevation.abs(),
-    );
-
-    let _night_visibility=1.0-smooth_step(
-        -0.08,
-        0.015,
-        _sun_elevation,
     );
 
     let _sun_horizontal=(
@@ -269,24 +283,6 @@ fn create_skybox(
                         _orange,
                         (_glow*0.9+_wide_glow).clamp(0.0,1.0),
                     );
-
-                    let _star_hash=hash(
-                        _face.wrapping_mul(0x9e3779b9)
-                        ^_x.wrapping_mul(0x85ebca6b)
-                        ^_y.wrapping_mul(0xc2b2ae35),
-                    );
-
-                    if _height>0.025&&_star_hash%420==0{
-                        let _strength=(
-                            0.45+(_star_hash%50) as f32/100.0
-                        )*_night_visibility;
-
-                        _color+=Vec3::new(
-                            0.78,
-                            0.86,
-                            1.0,
-                        )*_strength;
-                    }
                 }
 
                 let _color=_color.clamp(
@@ -343,6 +339,73 @@ fn spawn_skybox(
     _state._last_sun=Vec3::ZERO;
 }
 
+fn spawn_stars(
+    mut _commands:Commands,
+    mut _meshes:ResMut<Assets<Mesh>>,
+    mut _materials:ResMut<Assets<StandardMaterial>>,
+){
+    let mut _positions=Vec::with_capacity(_star_count as usize);
+    let mut _normals=Vec::with_capacity(_star_count as usize);
+    let mut _colors=Vec::with_capacity(_star_count as usize);
+
+    for _index in 0.._star_count{
+        let _a=hash(_index.wrapping_mul(3).wrapping_add(11));
+        let _b=hash(_index.wrapping_mul(5).wrapping_add(23));
+        let _c=hash(_index.wrapping_mul(7).wrapping_add(37));
+
+        let _z=(_a as f32/u32::MAX as f32)*2.0-1.0;
+        let _phi=(_b as f32/u32::MAX as f32)*std::f32::consts::TAU;
+        let _ring=(1.0-_z*_z).max(0.0).sqrt();
+
+        let _direction=Vec3::new(
+            _ring*_phi.cos(),
+            _z,
+            _ring*_phi.sin(),
+        );
+
+        let _warmth=(_c%100) as f32/100.0;
+        let _level=0.85+0.15*((_c>>8)%100) as f32/100.0;
+
+        _positions.push((_direction*_star_distance).to_array());
+        _normals.push((-_direction).to_array());
+
+        _colors.push([
+            _level,
+            _level*(0.92+0.08*(1.0-_warmth)),
+            _level*(0.85+0.15*(1.0-_warmth)),
+            1.0,
+        ]);
+    }
+
+    let mut _mesh=Mesh::new(
+        PrimitiveTopology::PointList,
+        RenderAssetUsages::MAIN_WORLD|RenderAssetUsages::RENDER_WORLD,
+    );
+
+    _mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION,_positions);
+    _mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL,_normals);
+    _mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR,_colors);
+
+    let _material=_materials.add(StandardMaterial{
+        base_color:Color::srgba(1.0,1.0,1.0,1.0),
+        unlit:true,
+        fog_enabled:false,
+        alpha_mode:AlphaMode::Blend,
+        ..default()
+    });
+
+    _commands.spawn((
+        Mesh3d(_meshes.add(_mesh)),
+        MeshMaterial3d(_material),
+        Transform::default(),
+        Visibility::Hidden,
+        star_visual,
+        NotShadowCaster,
+        NotShadowReceiver,
+        DespawnOnExit(AppState::Planet),
+    ));
+}
+
 fn update_planet_lighting(
     _simulation:Res<simulation_state>,
     _fixed_time:Res<Time<Fixed>>,
@@ -358,6 +421,8 @@ fn update_planet_lighting(
             With<planet_light>,
             Without<Camera3d>,
             Without<sun_visual>,
+            Without<moon_light>,
+            Without<moon_visual>,
         ),
     >,
 ){
@@ -380,14 +445,37 @@ fn update_planet_lighting(
 
     let _elevation=_up.dot(_sun_direction);
     let _daylight=smooth_step(-0.12,0.18,_elevation);
-    let _sun_strength=smooth_step(0.0,0.12,_elevation);
+    let _sun_strength=smooth_step(-0.06,0.14,_elevation);
+    let _moon_strength=smooth_step(0.0,0.12,-_elevation);
+
+    let _twilight=smooth_step(-0.10,0.0,_elevation)
+        *(1.0-smooth_step(0.0,0.30,_elevation));
 
     _ambient.brightness=_ambient_night_brightness
         +(
             _ambient_day_brightness-_ambient_night_brightness
-        )*_daylight;
+        )*_daylight
+        +_ambient_moon_boost*_moon_strength
+        +_ambient_twilight_boost*_twilight;
 
-    let _look_up=if _sun_direction.dot(Vec3::Y).abs()>0.98{
+    _ambient.color=Color::srgb(
+        0.12+0.60*_twilight,
+        0.15+0.28*_twilight,
+        0.21+0.05*_twilight,
+    );
+
+    let _light_direction=(
+        _sun_direction+_up*_twilight_light_lift*_twilight
+    ).normalize_or_zero();
+
+    if _light_direction==Vec3::ZERO{
+        return;
+    }
+
+    let _light_elevation=_up.dot(_light_direction);
+    let _warmth=smooth_step(0.0,0.35,_elevation);
+
+    let _look_up=if _light_direction.dot(Vec3::Y).abs()>0.98{
         Vec3::Z
     }else{
         Vec3::Y
@@ -395,12 +483,77 @@ fn update_planet_lighting(
 
     for (mut _light,mut _transform) in &mut _lights{
         _light.illuminance=_sun_illuminance*_sun_strength;
-        _light.shadow_maps_enabled=_elevation>0.03;
+        _light.color=Color::srgb(
+            1.0,
+            0.62+0.38*_warmth,
+            0.38+0.62*_warmth,
+        );
+        _light.shadow_maps_enabled=_light_elevation>0.05;
         _light.shadow_depth_bias=0.03;
         _light.shadow_normal_bias=1.2;
 
         *_transform=Transform::IDENTITY.looking_to(
-            -_sun_direction,
+            -_light_direction,
+            _look_up,
+        );
+    }
+}
+
+fn update_moon_light(
+    _simulation:Res<simulation_state>,
+    _fixed_time:Res<Time<Fixed>>,
+    _settings:Res<sky_settings>,
+    _camera:Single<&Transform,With<Camera3d>>,
+    mut _lights:Query<
+        (
+            &mut DirectionalLight,
+            &mut Transform,
+        ),
+        (
+            With<moon_light>,
+            Without<Camera3d>,
+            Without<sun_visual>,
+            Without<planet_light>,
+            Without<moon_visual>,
+        ),
+    >,
+){
+    let _sun_direction=interpolated_sun_direction(
+        &_simulation,
+        &_fixed_time,
+    );
+
+    if _sun_direction==Vec3::ZERO{
+        return;
+    }
+
+    let _moon_direction=-_sun_direction;
+
+    let _up=(
+        _camera.translation-_settings._planet_center
+    ).normalize_or_zero();
+
+    if _up==Vec3::ZERO{
+        return;
+    }
+
+    let _moon_elevation=_up.dot(_moon_direction);
+    let _moon_strength=smooth_step(0.0,0.12,_moon_elevation);
+
+    let _look_up=if _moon_direction.dot(Vec3::Y).abs()>0.98{
+        Vec3::Z
+    }else{
+        Vec3::Y
+    };
+
+    for (mut _light,mut _transform) in &mut _lights{
+        _light.illuminance=_moon_illuminance*_moon_strength;
+        _light.shadow_maps_enabled=_moon_elevation>0.03;
+        _light.shadow_depth_bias=0.03;
+        _light.shadow_normal_bias=1.2;
+
+        *_transform=Transform::IDENTITY.looking_to(
+            -_moon_direction,
             _look_up,
         );
     }
@@ -416,6 +569,8 @@ fn update_sun_visual(
         (
             With<sun_visual>,
             Without<planet_light>,
+            Without<moon_light>,
+            Without<moon_visual>,
             Without<Camera3d>,
         ),
     >,
@@ -450,6 +605,112 @@ fn update_sun_visual(
         );
 
         *_visibility=if _settings._enabled&&_sun_fade>0.001{
+            Visibility::Visible
+        }else{
+            Visibility::Hidden
+        };
+    }
+}
+
+fn update_moon_visual(
+    _simulation:Res<simulation_state>,
+    _fixed_time:Res<Time<Fixed>>,
+    _settings:Res<sky_settings>,
+    _camera:Single<&Transform,With<Camera3d>>,
+    mut _moons:Query<
+        (&mut Transform,&mut Visibility),
+        (
+            With<moon_visual>,
+            Without<planet_light>,
+            Without<moon_light>,
+            Without<sun_visual>,
+            Without<Camera3d>,
+        ),
+    >,
+){
+    let _sun_direction=interpolated_sun_direction(
+        &_simulation,
+        &_fixed_time,
+    );
+
+    if _sun_direction==Vec3::ZERO{
+        return;
+    }
+
+    let _moon_direction=-_sun_direction;
+
+    let _camera_up=(
+        _camera.translation-_settings._planet_center
+    ).normalize_or_zero();
+
+    let _elevation=_camera_up.dot(_moon_direction);
+
+    let _moon_fade=smooth_step(
+        -0.035,
+        0.015,
+        _elevation,
+    );
+
+    for (mut _transform,mut _visibility) in &mut _moons{
+        _transform.translation=
+            _camera.translation+_moon_direction*_moon_distance;
+
+        _transform.scale=Vec3::splat(
+            _moon_distance*_moon_angular_radius*_moon_fade,
+        );
+
+        *_visibility=if _settings._enabled&&_moon_fade>0.001{
+            Visibility::Visible
+        }else{
+            Visibility::Hidden
+        };
+    }
+}
+
+fn update_stars(
+    _simulation:Res<simulation_state>,
+    _fixed_time:Res<Time<Fixed>>,
+    _settings:Res<sky_settings>,
+    _camera:Single<&Transform,With<Camera3d>>,
+    mut _materials:ResMut<Assets<StandardMaterial>>,
+    mut _stars:Query<
+        (
+            &mut Transform,
+            &mut Visibility,
+            &MeshMaterial3d<StandardMaterial>,
+        ),
+        (
+            With<star_visual>,
+            Without<Camera3d>,
+        ),
+    >,
+){
+    let _sun_direction=interpolated_sun_direction(
+        &_simulation,
+        &_fixed_time,
+    );
+
+    let _up=(
+        _camera.translation-_settings._planet_center
+    ).normalize_or_zero();
+
+    let _elevation=_up.dot(_sun_direction);
+
+    let _visibility_amount=1.0-smooth_step(-0.14,0.02,_elevation);
+
+    for (mut _transform,mut _visibility,_material) in &mut _stars{
+        _transform.translation=_camera.translation;
+
+        if let Some(mut _asset)=_materials.get_mut(&_material.0){
+            _asset.base_color=Color::srgba(
+                1.0,
+                1.0,
+                1.0,
+                _visibility_amount,
+            );
+        }
+
+        *_visibility=if _settings._enabled&&_visibility_amount>0.01{
             Visibility::Visible
         }else{
             Visibility::Hidden

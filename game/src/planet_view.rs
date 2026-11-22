@@ -58,6 +58,12 @@ pub(crate) struct planet_light;
 #[derive(Component)]
 pub(crate) struct sun_visual;
 
+#[derive(Component)]
+pub(crate) struct moon_light;
+
+#[derive(Component)]
+pub(crate) struct moon_visual;
+
 pub struct planet_plugin;
 
 impl Plugin for planet_plugin{
@@ -138,12 +144,34 @@ fn spawn_planet(
         ..default()
     });
 
+    let _moon_mesh=_meshes.add(
+        Sphere::new(1.0).mesh().uv(96,48)
+    );
+
+    let _moon_material=_materials.add(StandardMaterial{
+        base_color:Color::srgb(0.96,0.97,1.0),
+        unlit:true,
+        fog_enabled:false,
+        ..default()
+    });
+
     _commands.spawn((
         Mesh3d(_sun_mesh),
         MeshMaterial3d(_sun_material),
         Transform::from_scale(Vec3::splat(18.0)),
         Visibility::Hidden,
         sun_visual,
+        NotShadowCaster,
+        NotShadowReceiver,
+        DespawnOnExit(AppState::Planet),
+    ));
+
+    _commands.spawn((
+        Mesh3d(_moon_mesh),
+        MeshMaterial3d(_moon_material),
+        Transform::from_scale(Vec3::splat(18.0)),
+        Visibility::Hidden,
+        moon_visual,
         NotShadowCaster,
         NotShadowReceiver,
         DespawnOnExit(AppState::Planet),
@@ -167,6 +195,27 @@ fn spawn_planet(
             overlap_proportion:0.2,
         }.build(),
         planet_light,
+        DespawnOnExit(AppState::Planet),
+    ));
+
+    _commands.spawn((
+        DirectionalLight{
+            color:Color::srgb(0.82,0.88,1.0),
+            illuminance:0.0,
+            shadow_maps_enabled:false,
+            shadow_depth_bias:0.03,
+            shadow_normal_bias:1.2,
+            ..default()
+        },
+        Transform::IDENTITY.looking_to(Vec3::NEG_Y,Vec3::Z),
+        CascadeShadowConfigBuilder{
+            num_cascades:2,
+            minimum_distance:0.1,
+            maximum_distance:200.0,
+            first_cascade_far_bound:20.0,
+            overlap_proportion:0.2,
+        }.build(),
+        moon_light,
         DespawnOnExit(AppState::Planet),
     ));
 
