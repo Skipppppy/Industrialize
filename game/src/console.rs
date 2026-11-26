@@ -139,7 +139,7 @@ fn spawn_console(
 fn console_update(
     _item_registry:Res<item_registry_resource>,
     mut _item_spawn_queue:ResMut<item_spawn_queue>,
-    _time:Res<Time>,
+    _time:Res<Time<Real>>,
     _keys:Res<ButtonInput<KeyCode>>,
     mut _keyboard:MessageReader<KeyboardInput>,
     mut _mouse_wheel:MessageReader<MouseWheel>,
@@ -356,8 +356,12 @@ fn argument_hint(_input:&str)->&'static str{
         };
     }
 
-    if _name.eq_ignore_ascii_case("time")&&_parts.len()==1{
-        return "dawn, morning, day, evening, sunset, night, midnight, predawn or HH:MM";
+    if _name.eq_ignore_ascii_case("time"){
+        return match _parts.len(){
+            1=>"SPEED <multiplier> or dawn, morning, day, evening, sunset, night, midnight, predawn or HH:MM",
+            2 if _parts[1].eq_ignore_ascii_case("speed")=>"multiplier from 0.05 to 100; 1 = normal speed",
+            _=>"",
+        };
     }
 
     ""
@@ -411,7 +415,8 @@ fn execute_command(
         push_line(_state,"TICK RESUME - resume simulation".to_string());
         push_line(_state,"TICK STEP - advance exactly one tick".to_string());
         push_line(_state,"TICK SET <absolute_tick> - set simulation tick".to_string());
-        push_line(_state,"TIME <word|HH:MM> - set time of day (dawn, morning, day, evening, sunset, night, midnight, predawn)".to_string());
+        push_line(_state,"TIME <word|HH:MM> - set time of day".to_string());
+        push_line(_state,"TIME SPEED <multiplier> - set global simulation speed (0.05-100)".to_string());
         return;
     }
 
@@ -506,6 +511,49 @@ fn command_time(
     _state:&mut console_state,
     _simulation:&mut simulation_state,
 ){
+    let _parts=_args.split_whitespace().collect::<Vec<_>>();
+
+    if _parts.first().is_some_and(|_part|_part.eq_ignore_ascii_case("speed")){
+        if _parts.len()==1{
+            push_line(
+                _state,
+                format!("SIMULATION SPEED: {:.2}x",_simulation._speed),
+            );
+            push_line(
+                _state,
+                "Usage: TIME SPEED <multiplier> (0.05-100; 1 = normal speed)".to_string(),
+            );
+            return;
+        }
+
+        if _parts.len()!=2{
+            push_line(
+                _state,
+                "Usage: TIME SPEED <multiplier> (0.05-100; 1 = normal speed)".to_string(),
+            );
+            return;
+        }
+
+        let _speed=match _parts[1].parse::<f64>(){
+            Ok(_speed) if _speed.is_finite()&&(0.05..=100.0).contains(&_speed)=>_speed,
+            _=>{
+                push_line(
+                    _state,
+                    "Invalid speed. Use a value from 0.05 to 100.".to_string(),
+                );
+                return;
+            }
+        };
+
+        _simulation._requested_speed=Some(_speed);
+
+        push_line(
+            _state,
+            format!("Simulation speed change queued: {:.2}x.",_speed),
+        );
+        return;
+    }
+
     if _args.is_empty(){
         let (_hour,_minute)=_simulation._clock.time_of_day();
 
@@ -515,7 +563,11 @@ fn command_time(
         );
         push_line(
             _state,
-            "Usage: TIME <dawn|morning|day|evening|sunset|night|midnight|predawn|HH:MM>".to_string(),
+            format!("SIMULATION SPEED: {:.2}x",_simulation._speed),
+        );
+        push_line(
+            _state,
+            "Usage: TIME <word|HH:MM> or TIME SPEED <multiplier>".to_string(),
         );
         return;
     }
@@ -523,7 +575,7 @@ fn command_time(
     let Some((_hour,_minute))=_simulation._clock.preset_time(_args)else{
         push_line(
             _state,
-            "Unknown time. Use: dawn, morning, day, evening, sunset, night, midnight, predawn or HH:MM".to_string(),
+            "Unknown time. Use: dawn, morning, day, evening, sunset, night, midnight, predawn or HH:MM. Use TIME SPEED <multiplier> to change simulation speed.".to_string(),
         );
         return;
     };
@@ -578,6 +630,10 @@ fn command_tick(
         push_line(
             _state,
             "TICK RATE: 60 TPS".to_string(),
+        );
+        push_line(
+            _state,
+            format!("SIMULATION SPEED: {:.2}x",_simulation._speed),
         );
         return;
     }
