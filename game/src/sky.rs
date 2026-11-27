@@ -23,6 +23,7 @@ const _sun_illuminance:f32=10000.0;
 const _moon_illuminance:f32=700.0;
 const _skybox_day_brightness:f32=2500.0;
 const _skybox_night_brightness:f32=30.0;
+const _skybox_size:u32=64;
 const _ambient_day_brightness:f32=130.0;
 const _ambient_night_brightness:f32=8.0;
 const _ambient_moon_boost:f32=10.0;
@@ -63,8 +64,6 @@ impl sky_settings{
 #[derive(Resource,Default)]
 struct skybox_state{
     _image:Option<Handle<Image>>,
-    _last_up:Vec3,
-    _last_sun:Vec3,
 }
 
 #[derive(Component)]
@@ -137,6 +136,31 @@ fn cube_direction(
     }.normalize()
 }
 
+fn cube_directions()->&'static Vec<Vec3>{
+    static _cache:std::sync::OnceLock<Vec<Vec3>>=std::sync::OnceLock::new();
+
+    _cache.get_or_init(||{
+        let mut _list=Vec::with_capacity(
+            (_skybox_size*_skybox_size*6) as usize
+        );
+
+        for _face in 0..6u32{
+            for _y in 0.._skybox_size{
+                for _x in 0.._skybox_size{
+                    _list.push(cube_direction(
+                        _face,
+                        _x,
+                        _y,
+                        _skybox_size,
+                    ));
+                }
+            }
+        }
+
+        _list
+    })
+}
+
 fn interpolated_sun_direction(
     _simulation:&simulation_state,
     _fixed_time:&Time<Fixed>,
@@ -168,8 +192,9 @@ fn create_skybox(
     _up:Vec3,
     _sun_direction:Vec3,
 )->Image{
-    let _size=128u32;
+    let _size=_skybox_size;
     let mut _data=vec![0u8;(_size*_size*6*4) as usize];
+    let _directions=cube_directions();
 
     let _up=_up.normalize_or_zero();
     let _sun_direction=_sun_direction.normalize_or_zero();
@@ -177,14 +202,14 @@ fn create_skybox(
     let _sun_elevation=_up.dot(_sun_direction);
 
     let _day=smooth_step(
-        -0.10,
-        0.16,
+        -0.25,
+        0.30,
         _sun_elevation,
     );
 
     let _twilight=1.0-smooth_step(
-        0.015,
-        0.20,
+        0.0,
+        0.50,
         _sun_elevation.abs(),
     );
 
@@ -225,12 +250,8 @@ fn create_skybox(
     for _face in 0..6u32{
         for _y in 0.._size{
             for _x in 0.._size{
-                let _direction=cube_direction(
-                    _face,
-                    _x,
-                    _y,
-                    _size,
-                );
+                let _index=(_face*_size*_size+_y*_size+_x) as usize;
+                let _direction=_directions[_index];
 
                 let _height=_direction.dot(_up);
 
@@ -255,48 +276,65 @@ fn create_skybox(
                     _day,
                 );
 
-                if _height>0.0{
-                    let _horizontal=(
-                        _direction-_up*_height
-                    ).normalize_or_zero();
+                let _horizontal=(
+                    _direction-_up*_height
+                ).normalize_or_zero();
 
-                    let _sun_alignment=_horizontal
-                        .dot(_sun_horizontal)
-                        .max(0.0);
+                let _sun_alignment=_horizontal
+                    .dot(_sun_horizontal)
+                    .max(0.0);
 
-                    let _horizon_mask=1.0-smooth_step(
-                        0.015,
-                        0.42,
-                        _height,
-                    );
+                let _above_mask=1.0-smooth_step(
+                    0.0,
+                    0.55,
+                    _height.max(0.0),
+                );
 
-                    let _glow=_sun_alignment.powf(10.0)
-                        *_horizon_mask
-                        *_twilight;
+                let _below_mask=smooth_step(
+                    -0.75,
+                    0.0,
+                    _height,
+                );
 
-                    let _wide_glow=_sun_alignment.powf(4.0)
-                        *_horizon_mask
-                        *_twilight
-                        *0.22;
+                let _horizon_mask=_above_mask*_below_mask;
 
-                    _color=_color.lerp(
-                        _orange,
-                        (_glow*0.9+_wide_glow).clamp(0.0,1.0),
-                    );
-                }
+                let _glow=_sun_alignment.powf(8.0)
+                    *_horizon_mask
+                    *_twilight;
+
+                let _wide_glow=_sun_alignment.powf(3.0)
+                    *_horizon_mask
+                    *_twilight
+                    *0.28;
+
+                _color=_color.lerp(
+                    _orange,
+                    (_glow*0.9+_wide_glow).clamp(0.0,1.0),
+                );
 
                 let _color=_color.clamp(
                     Vec3::ZERO,
                     Vec3::ONE,
                 );
 
-                let _offset=(
-                    (_face*_size*_size+_y*_size+_x)*4
-                ) as usize;
+                let _offset=_index*4;
 
-                _data[_offset]=(_color.x*255.0) as u8;
-                _data[_offset+1]=(_color.y*255.0) as u8;
-                _data[_offset+2]=(_color.z*255.0) as u8;
+                for _channel in 0..3usize{
+                    let _value=match _channel{
+                        0=>_color.x,
+                        1=>_color.y,
+                        _=>_color.z,
+                    };
+
+                    let _noise=(
+                        hash((_offset+_channel) as u32)%1024
+                    ) as f32/1024.0-0.5;
+
+                    _data[_offset+_channel]=(
+                        _value*255.0+_noise
+                    ).round().clamp(0.0,255.0) as u8;
+                }
+
                 _data[_offset+3]=255;
             }
         }
@@ -334,9 +372,6 @@ fn spawn_skybox(
             Vec3::X,
         )
     ));
-
-    _state._last_up=Vec3::ZERO;
-    _state._last_sun=Vec3::ZERO;
 }
 
 fn spawn_stars(
@@ -444,12 +479,12 @@ fn update_planet_lighting(
     }
 
     let _elevation=_up.dot(_sun_direction);
-    let _daylight=smooth_step(-0.12,0.18,_elevation);
-    let _sun_strength=smooth_step(-0.06,0.14,_elevation);
-    let _moon_strength=smooth_step(0.0,0.12,-_elevation);
+    let _daylight=smooth_step(-0.25,0.30,_elevation);
+    let _sun_strength=smooth_step(-0.10,0.25,_elevation);
+    let _moon_strength=smooth_step(0.0,0.20,-_elevation);
 
-    let _twilight=smooth_step(-0.10,0.0,_elevation)
-        *(1.0-smooth_step(0.0,0.30,_elevation));
+    let _twilight=smooth_step(-0.18,0.0,_elevation)
+        *(1.0-smooth_step(0.0,0.45,_elevation));
 
     _ambient.brightness=_ambient_night_brightness
         +(
@@ -538,7 +573,7 @@ fn update_moon_light(
     }
 
     let _moon_elevation=_up.dot(_moon_direction);
-    let _moon_strength=smooth_step(0.0,0.12,_moon_elevation);
+    let _moon_strength=smooth_step(0.0,0.20,_moon_elevation);
 
     let _look_up=if _moon_direction.dot(Vec3::Y).abs()>0.98{
         Vec3::Z
@@ -696,7 +731,7 @@ fn update_stars(
 
     let _elevation=_up.dot(_sun_direction);
 
-    let _visibility_amount=1.0-smooth_step(-0.14,0.02,_elevation);
+    let _visibility_amount=1.0-smooth_step(-0.25,0.05,_elevation);
 
     for (mut _transform,mut _visibility,_material) in &mut _stars{
         _transform.translation=_camera.translation;
@@ -721,7 +756,7 @@ fn update_stars(
 fn update_space_skybox(
     mut _commands:Commands,
     mut _images:ResMut<Assets<Image>>,
-    mut _state:ResMut<skybox_state>,
+    _state:Res<skybox_state>,
     _settings:Res<sky_settings>,
     _simulation:Res<simulation_state>,
     _fixed_time:Res<Time<Fixed>>,
@@ -764,8 +799,8 @@ fn update_space_skybox(
     );
 
     let _daylight=smooth_step(
-        -0.12,
-        0.18,
+        -0.25,
+        0.30,
         _up.dot(_sun_direction),
     );
 
@@ -774,19 +809,11 @@ fn update_space_skybox(
             _skybox_day_brightness-_skybox_night_brightness
         )*_daylight;
 
-    let _changed=_state._last_up.dot(_up)<0.99998
-        ||_state._last_sun.dot(_sun_direction)<0.99999;
-
-    if _changed{
-        if let Some(mut _image)=_images.get_mut(&_handle){
-            *_image=create_skybox(
-                _up,
-                _sun_direction,
-            );
-        }
-
-        _state._last_up=_up;
-        _state._last_sun=_sun_direction;
+    if let Some(mut _image)=_images.get_mut(&_handle){
+        *_image=create_skybox(
+            _up,
+            _sun_direction,
+        );
     }
 
     for (_entity,_skybox) in &mut _cameras{
@@ -796,7 +823,7 @@ fn update_space_skybox(
                 _skybox.brightness=_brightness;
             }
             None=>{
-                _commands.entity(_entity).insert(Skybox{
+                _commands.entity(_skybox_entity_fix(_entity)).insert(Skybox{
                     image:Some(_handle.clone()),
                     brightness:_brightness,
                     ..default()
@@ -804,4 +831,8 @@ fn update_space_skybox(
             }
         }
     }
+}
+
+fn _skybox_entity_fix(_entity:Entity)->Entity{
+    _entity
 }
