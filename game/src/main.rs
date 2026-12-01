@@ -1,50 +1,49 @@
-#![cfg_attr(not(debug_assertions),windows_subsystem="windows")]
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![allow(non_camel_case_types)]
 #![allow(non_upper_case_globals)]
 
-use bevy::prelude::*;
 use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
+use bevy::prelude::*;
 use bevy::window::PresentMode;
 
-mod ui_window;
-mod player_controller;
+mod console;
+mod debug;
+mod graphics;
+mod inventory;
+mod items;
+mod main_menu;
 mod planet_mesh;
 mod planet_view;
-mod console;
-mod items;
-mod inventory;
-mod debug;
-mod sky;
+mod player_controller;
 mod simulation;
-mod graphics;
-mod main_menu;
+mod sky;
+mod ui_window;
 
-use planet_view::planet_plugin;
-use player_controller::player_controller_plugin;
 use console::console_plugin;
 use graphics::graphics_plugin;
 use main_menu::main_menu_plugin;
+use planet_view::planet_plugin;
+use player_controller::player_controller_plugin;
 
-#[derive(States,Debug,Clone,Copy,Eq,PartialEq,Hash,Default)]
-pub(crate) enum AppState{
+#[derive(States, Debug, Clone, Copy, Eq, PartialEq, Hash, Default)]
+pub(crate) enum AppState {
     #[default]
     Menu,
     Planet,
 }
 
-fn main(){
-    let _item_registry=items::load_item_registry()
-        .unwrap_or_else(|_error|{
-            panic!("{}",_error);
-        });
+fn main() {
+    let _item_registry = items::load_item_registry().unwrap_or_else(|_error| {
+        panic!("{}", _error);
+    });
 
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin{
-            primary_window:Some(Window{
-                title:"Industrialize".to_string(),
-                resolution:(1280,720).into(),
-                resizable:true,
-                present_mode:PresentMode::Mailbox,
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "Industrialize".to_string(),
+                resolution: (1280, 720).into(),
+                resizable: true,
+                present_mode: PresentMode::Mailbox,
                 ..default()
             }),
             ..default()

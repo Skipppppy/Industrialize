@@ -62,7 +62,10 @@ mod tests {
 
     #[test]
     fn at_lattice_points_equals_lattice_value() {
-        assert_eq!(value_noise3(3, DVec3::new(2.0, -1.0, 7.0)), lattice(3, 2, -1, 7));
+        assert_eq!(
+            value_noise3(3, DVec3::new(2.0, -1.0, 7.0)),
+            lattice(3, 2, -1, 7)
+        );
     }
 
     #[test]

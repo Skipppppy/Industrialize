@@ -16,7 +16,11 @@ impl HeightGrid {
                 heights.push(f(x as f32 * cell, z as f32 * cell));
             }
         }
-        Self { size, cell, heights }
+        Self {
+            size,
+            cell,
+            heights,
+        }
     }
 
     pub fn size(&self) -> usize {

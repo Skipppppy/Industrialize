@@ -43,7 +43,11 @@ pub struct Player {
 
 impl Player {
     pub fn new(pos: [f32; 3]) -> Self {
-        Self { pos, vel_y: 0.0, on_ground: false }
+        Self {
+            pos,
+            vel_y: 0.0,
+            on_ground: false,
+        }
     }
 
     pub fn step(&mut self, input: &PlayerInput, dt: f32, world: &HeightGrid, p: &PlayerParams) {
@@ -57,7 +61,11 @@ impl Player {
             mx /= len;
             mz /= len;
         }
-        let speed = if input.sprint { p.sprint_speed } else { p.walk_speed };
+        let speed = if input.sprint {
+            p.sprint_speed
+        } else {
+            p.walk_speed
+        };
 
         // не даём выйти за край мира
         let min = p.edge_margin;
@@ -124,7 +132,15 @@ mod tests {
     fn forward_at_yaw_zero_moves_minus_z() {
         let w = flat();
         let mut p = Player::new([64.0, 0.0, 64.0]);
-        run(&mut p, PlayerInput { forward: 1.0, ..Default::default() }, 60, &w);
+        run(
+            &mut p,
+            PlayerInput {
+                forward: 1.0,
+                ..Default::default()
+            },
+            60,
+            &w,
+        );
         assert!(p.pos[2] < 64.0 - 4.0);
         assert!((p.pos[0] - 64.0).abs() < 1e-4);
     }
@@ -133,7 +149,11 @@ mod tests {
     fn yaw_rotates_movement_direction() {
         let w = flat();
         let mut p = Player::new([64.0, 0.0, 64.0]);
-        let input = PlayerInput { forward: 1.0, yaw: std::f32::consts::FRAC_PI_2, ..Default::default() };
+        let input = PlayerInput {
+            forward: 1.0,
+            yaw: std::f32::consts::FRAC_PI_2,
+            ..Default::default()
+        };
         run(&mut p, input, 60, &w);
         assert!(p.pos[0] < 64.0 - 4.0); // повернулись на 90° — идём в -X
     }
@@ -143,8 +163,25 @@ mod tests {
         let w = flat();
         let mut a = Player::new([64.0, 0.0, 64.0]);
         let mut b = Player::new([64.0, 0.0, 64.0]);
-        run(&mut a, PlayerInput { forward: 1.0, ..Default::default() }, 60, &w);
-        run(&mut b, PlayerInput { forward: 1.0, sprint: true, ..Default::default() }, 60, &w);
+        run(
+            &mut a,
+            PlayerInput {
+                forward: 1.0,
+                ..Default::default()
+            },
+            60,
+            &w,
+        );
+        run(
+            &mut b,
+            PlayerInput {
+                forward: 1.0,
+                sprint: true,
+                ..Default::default()
+            },
+            60,
+            &w,
+        );
         assert!(64.0 - b.pos[2] > 64.0 - a.pos[2]);
     }
 
@@ -157,7 +194,10 @@ mod tests {
         assert!(p.on_ground);
 
         // держим прыжок зажатым полсекунды: взлетаем один раз, в воздухе не прыгаем
-        let hold = PlayerInput { jump: true, ..Default::default() };
+        let hold = PlayerInput {
+            jump: true,
+            ..Default::default()
+        };
         let mut max_y = 0.0f32;
         for _ in 0..30 {
             p.step(&hold, DT, &w, &params);
@@ -173,7 +213,16 @@ mod tests {
     fn cannot_leave_the_world() {
         let w = flat();
         let mut p = Player::new([64.0, 0.0, 64.0]);
-        run(&mut p, PlayerInput { forward: 1.0, sprint: true, ..Default::default() }, 1000, &w);
+        run(
+            &mut p,
+            PlayerInput {
+                forward: 1.0,
+                sprint: true,
+                ..Default::default()
+            },
+            1000,
+            &w,
+        );
         assert!(p.pos[2] >= PlayerParams::default().edge_margin - 1e-4);
     }
 
@@ -181,14 +230,25 @@ mod tests {
     fn walks_up_and_down_slopes_staying_on_ground() {
         let up = HeightGrid::from_fn(129, 1.0, |x, _| x * 0.2);
         let mut p = Player::new([10.0, 2.0, 64.0]);
-        run(&mut p, PlayerInput { right: 1.0, ..Default::default() }, 120, &up);
+        run(
+            &mut p,
+            PlayerInput {
+                right: 1.0,
+                ..Default::default()
+            },
+            120,
+            &up,
+        );
         assert!((p.pos[1] - up.height_at(p.pos[0], p.pos[2])).abs() < 1e-4);
 
         let down = HeightGrid::from_fn(129, 1.0, |x, _| 30.0 - x * 0.2);
         let params = PlayerParams::default();
         let mut p = Player::new([10.0, 28.0, 64.0]);
         run(&mut p, PlayerInput::default(), 5, &down); // приземлиться
-        let walk = PlayerInput { right: 1.0, ..Default::default() };
+        let walk = PlayerInput {
+            right: 1.0,
+            ..Default::default()
+        };
         for _ in 0..120 {
             p.step(&walk, DT, &down, &params);
             assert!(p.on_ground, "оторвался от земли на спуске");
@@ -200,7 +260,13 @@ mod tests {
         let w = HeightGrid::from_fn(129, 1.0, demo_height);
         let params = PlayerParams::default();
         let mut p = Player::new([64.0, 20.0, 64.0]);
-        let input = PlayerInput { forward: 1.0, right: 0.5, sprint: true, jump: true, yaw: 0.7 };
+        let input = PlayerInput {
+            forward: 1.0,
+            right: 0.5,
+            sprint: true,
+            jump: true,
+            yaw: 0.7,
+        };
         for _ in 0..1200 {
             p.step(&input, DT, &w, &params);
             assert!(p.pos[1] + 1e-4 >= w.height_at(p.pos[0], p.pos[2]));

@@ -1,5 +1,5 @@
 [workspace]
-members = ["game","sim"]
+members = ["game", "sim", "launcher"]
 resolver = "2"
 
 [profile.dev]
@@ -11,8 +11,3 @@ opt-level = 3
 [profile.release]
 lto = "thin"
 codegen-units = 1
-
-[profile.profiling]
-inherits="release"
-debug=true
-strip=false
