@@ -10,6 +10,23 @@ const _logo: &str = r#"ooooo                   .o8                           .  
 o888o o888o o888o `Y8bod88P"  `V88V"V8P' 8""888P'   "888" d888b    o888o `Y888""8o o888o o888o d8888888P  `Y8bod8P`
 =================================================================================================================== "#;
 
+enum Command {
+    Exit,
+    Continue,
+    Settings,
+    Info,
+    Help,
+}
+
+struct Graphics {
+    _fps_limit: usize,
+    _resolution: usize,
+    _brightness: u8,
+    _antialiasing: usize,
+    _fullscreen: bool,
+    _vsync: bool,
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut _output = Vec::<String>::new();
     let mut _input = String::new();
@@ -44,14 +61,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 }
                                 event::KeyCode::Enter => {
                                     if !_input.is_empty() {
-                                        _output.push(format!("> {}", _input));
-
-                                        if _output.len() > 100 {
-                                            _output.remove(0);
-                                        }
-
-                                        _input.clear();
-                                        _scroll = i32::MAX;
+                                        _enter_key(&mut _input, &mut _output, &mut _scroll);
                                     }
                                 }
                                 event::KeyCode::Esc => {}
@@ -137,4 +147,54 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     _result?;
 
     Ok(())
+}
+
+fn _enter_key(_value: &mut String, _output: &mut Vec<String>, _scroll: &mut i32) {
+    _output.push(format!("> {}", _value));
+    if _output.len() > 100 {
+        _output.remove(0);
+    }
+    let _command = _command_parse(_value);
+    _command_execute(_command, _output, _value);
+    _value.clear();
+    *_scroll = i32::MAX;
+}
+
+fn _command_parse(_value: &str) -> Option<Command> {
+    match _value {
+        "exit" => Some(Command::Exit),
+        "continue" => Some(Command::Continue),
+        "settings" => Some(Command::Settings),
+        "info" => Some(Command::Info),
+        "help" => Some(Command::Help),
+        _ => None,
+    }
+}
+
+fn _command_execute(_command: Option<Command>, _output: &mut Vec<String>, _value: &str) {
+    match _command {
+        Some(Command::Exit) => {
+            crossterm::execute!(std::io::stdout(), event::DisableMouseCapture).unwrap();
+            std::process::exit(0);
+        }
+        Some(Command::Continue) => {}
+        Some(Command::Settings) => {}
+        Some(Command::Info) => {
+            _output.push("game: Industrialize".to_string());
+            _output.push("v.game: 0.0.1".to_string());
+            _output.push("dev.game: kerchensky molochny zavod".to_string());
+            _output.push("engine: Bevy (Rust)".to_string());
+            _output.push("v.engine: 0.20.1".to_string());
+        }
+        Some(Command::Help) => {
+            _output.push("available commands:".to_string());
+            _output.push("├ exit - exit the application".to_string());
+            _output.push("├ continue - continue to the next step".to_string());
+            _output.push("├ settings - open the settings menu".to_string());
+            _output.push("└ info - display information about the application".to_string());    
+        }
+        None => {
+            _output.push(format!("Unknown command: \"{}\". Type \"help\" for a list of commands.", _value));
+        }
+    }
 }
