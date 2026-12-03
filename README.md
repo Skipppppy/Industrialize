@@ -58,9 +58,21 @@ Before submitting major changes, consider opening an issue to discuss the propos
 
 ## License
 
-The project's license will be specified here.
+Industrialize source code is licensed under the **MIT License**.
 
-Until a license is added, do not assume that the source code is free to redistribute or use commercially.
+You are free to:
+
+- Use the code in personal and commercial projects
+- Modify and adapt the source code
+- Copy and redistribute the code
+- Include the code in other projects
+- Create derivative works
+
+The only requirement is to include the original copyright notice and MIT License text in copies or substantial portions of the software.
+
+See the [LICENSE](LICENSE) file for the full license text.
+
+**Note:** This license applies to the source code. Game assets, music, textures, models, and other content may have separate licensing terms.
 
 ---
 
