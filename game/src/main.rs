@@ -8,10 +8,8 @@ use bevy::window::PresentMode;
 
 mod console;
 mod debug;
-mod graphics;
 mod inventory;
 mod items;
-mod main_menu;
 mod planet_mesh;
 mod planet_view;
 mod player_controller;
@@ -20,15 +18,13 @@ mod sky;
 mod ui_window;
 
 use console::console_plugin;
-use graphics::graphics_plugin;
-use main_menu::main_menu_plugin;
 use planet_view::planet_plugin;
 use player_controller::player_controller_plugin;
 
 #[derive(States, Debug, Clone, Copy, Eq, PartialEq, Hash, Default)]
 pub(crate) enum AppState {
-    #[default]
     Menu,
+    #[default]
     Planet,
 }
 
@@ -59,8 +55,6 @@ fn main() {
             debug::debug_plugin,
             sky::sky_plugin,
             simulation::simulation_plugin,
-            graphics_plugin,
-            main_menu_plugin,
         ))
         .insert_resource(items::item_registry_resource(_item_registry))
         .run();
