@@ -6,3 +6,6 @@ edition = "2024"
 [dependencies]
 ratatui = "0.30.2"
 crossterm = "0.29.0"
+
+[package]
+license.workspace = true
