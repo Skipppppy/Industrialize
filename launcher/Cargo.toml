@@ -2,10 +2,8 @@
 name = "launcher"
 version = "0.0.1"
 edition = "2024"
+license.workspace = true
 
 [dependencies]
 ratatui = "0.30.2"
 crossterm = "0.29.0"
-
-[package]
-license.workspace = true
