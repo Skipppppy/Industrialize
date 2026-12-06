@@ -1,0 +1,6 @@
+[graphics]
+_fps_limit = 1
+_resolution = 3
+_brightness = 100
+_antialiasing = 3
+_fullscreen = true

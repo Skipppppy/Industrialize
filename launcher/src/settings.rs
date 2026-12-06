@@ -1,4 +1,6 @@
 use crossterm::event;
+use serde::{Deserialize, Serialize};
+#[derive(Serialize, Deserialize, Clone)]
 pub struct GraphicsOptions {
     pub _fps_limit: usize,
     pub _resolution: usize,

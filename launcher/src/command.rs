@@ -7,6 +7,8 @@ pub enum Command {
     Info,
     Help,
     Launch,
+    Stop,
+    Status,
 }
 
 pub fn _enter_key(
@@ -45,6 +47,8 @@ pub fn _command_parse(_value: &str) -> Option<(Command, Vec<&str>)> {
         "info" => Some(Command::Info),
         "help" => Some(Command::Help),
         "launch" => Some(Command::Launch),
+        "stop" => Some(Command::Stop),
+        "status" => Some(Command::Status),
         _ => None,
     };
 
@@ -79,6 +83,8 @@ pub fn _command_execute(
             _output.push("├ continue - continue to the next step".to_string());
             _output.push("├ settings - open the settings menu".to_string());
             _output.push("├ info - display information about the application".to_string());
+            _output.push("├ stop - stop the running game".to_string());
+            _output.push("├ status - check the status of the game".to_string());
             _output.push("└ launch - start the game".to_string());
             false
         }
@@ -109,6 +115,48 @@ pub fn _command_execute(
                 }
             }
 
+            false
+        }
+        Some((Command::Stop, _)) => {
+            if let Some(_child) = _game_process {
+                match _child.kill() {
+                    Ok(_) => {
+                        match _child.wait() {
+                            Ok(_) => {
+                                _output.push("game stopped".to_string());
+                                *_game_process = None;
+                            }
+                            Err(_error) => {
+                                _output.push(format!("failed to wait for game: {}", _error));
+                            }
+                        }
+                    }
+                    Err(_error) => {
+                        _output.push(format!("failed to stop game: {}", _error));
+                    }
+                }
+            } else {
+                _output.push("no game is currently running".to_string());
+            }
+            false
+        }
+        Some((Command::Status, _)) => {
+            if let Some(_child) = _game_process {
+                match _child.try_wait() {
+                    Ok(Some(_status)) => {
+                        _output.push(format!("game exited with status: {}", _status));
+                        *_game_process = None;
+                    }
+                    Ok(None) => {
+                        _output.push("game is currently running".to_string());
+                    }
+                    Err(_error) => {
+                        _output.push(format!("failed to check game status: {}", _error));
+                    }
+                }
+            } else {
+                _output.push("no game is currently running".to_string());
+            }
             false
         }
         None => {

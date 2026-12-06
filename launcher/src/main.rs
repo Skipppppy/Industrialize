@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 mod command;
 mod menu;
 mod settings;
+mod state;
 
 pub enum MenuState {
     Main,
@@ -23,7 +24,8 @@ pub enum SettingsState {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut _output = Vec::<String>::new();
-    let mut _graphics = GraphicsOptions::default();
+    let mut _state = state::_load_state();
+    let mut _graphics = _state.graphics.clone();
     let mut _menu_state = MenuState::Main;
     let mut _input = String::new();
     let mut _scroll: i32 = 0;
@@ -143,6 +145,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         && matches!(&_settings_state, SettingsState::Edit)
                                     {
                                         _change_setting(&mut _graphics, _selected_option, -1);
+_state.graphics = _graphics.clone();
+
+if let Err(_error) = state::_save_state(&_state) {
+    _output.push(format!("failed to save settings: {}", _error));
+}
+                                        let _ = state::_save_state(&_state);
                                     } else if matches!(&_menu_state, MenuState::Settings)
                                         && matches!(&_settings_state, SettingsState::View)
                                     {
@@ -162,6 +170,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         && matches!(&_settings_state, SettingsState::Edit)
                                     {
                                         _change_setting(&mut _graphics, _selected_option, 1);
+                                        let _ = state::_save_state(&_state);
+_state.graphics = _graphics.clone();
+
+if let Err(_error) = state::_save_state(&_state) {
+    _output.push(format!("failed to save settings: {}", _error));
+}
                                     } else if matches!(&_menu_state, MenuState::Settings)
                                         && matches!(&_settings_state, SettingsState::View)
                                     {
