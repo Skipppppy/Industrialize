@@ -1,8 +1,8 @@
 [package]
 name = "launcher"
-version = "0.0.1"
 edition = "2024"
 license.workspace = true
+version.workspace = true
 
 [dependencies]
 ratatui = "0.30.2"
@@ -12,3 +12,4 @@ serde_json = "1"
 semver = "1"
 toml = "0.9"
 reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }

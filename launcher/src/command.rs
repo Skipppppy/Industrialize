@@ -1,5 +1,7 @@
 use crate::MenuState;
+use serde::Deserialize;
 use std::process::{Child, Command as ProcessCommand, Stdio};
+
 pub enum Command {
     Exit,
     Continue,
@@ -9,6 +11,36 @@ pub enum Command {
     Launch,
     Stop,
     Status,
+}
+
+#[derive(Deserialize)]
+struct root_config {
+    #[serde(rename = "workspace")]
+    _workspace: workspace_config,
+}
+
+#[derive(Deserialize)]
+struct workspace_config {
+    #[serde(rename = "metadata")]
+    _metadata: metadata_config,
+}
+
+#[derive(Deserialize)]
+struct metadata_config {
+    #[serde(rename = "industrialize")]
+    _industrialize: industrialize_info,
+}
+
+#[derive(Deserialize)]
+struct industrialize_info {
+    #[serde(rename = "display_name")]
+    _display_name: String,
+    #[serde(rename = "developer")]
+    _developer: String,
+    #[serde(rename = "engine")]
+    _engine: String,
+    #[serde(rename = "engine_version")]
+    _engine_version: String,
 }
 
 pub fn _enter_key(
@@ -23,13 +55,7 @@ pub fn _enter_key(
         _output.remove(0);
     }
     let _command = _command_parse(_value);
-    let _should_exit = _command_execute(
-        _command,
-        _output,
-        _value,
-        _menu_state,
-        _game_process,
-    );
+    let _should_exit = _command_execute(_command, _output, _value, _menu_state, _game_process);
     _value.clear();
     *_scroll = i32::MAX;
     _should_exit
@@ -70,11 +96,23 @@ pub fn _command_execute(
             false
         }
         Some((Command::Info, _)) => {
-            _output.push("game: Industrialize".to_string());
-            _output.push("v.game: 0.0.1".to_string());
-            _output.push("dev.game: kerchensky molochny zavod".to_string());
-            _output.push("engine: Bevy (Rust)".to_string());
-            _output.push("v.engine: 0.20.1".to_string());
+            let _info_text = include_str!("../../Cargo.toml");
+
+            match toml::from_str::<root_config>(_info_text) {
+                Ok(_config) => {
+                    let _info = &_config._workspace._metadata._industrialize;
+
+                    _output.push(format!("game: {}", _info._display_name));
+                    _output.push(format!("v.game: {}", env!("CARGO_PKG_VERSION")));
+                    _output.push(format!("dev.game: {}", _info._developer));
+                    _output.push(format!("engine: {}", _info._engine));
+                    _output.push(format!("v.engine: {}", _info._engine_version));
+                }
+                Err(_error) => {
+                    _output.push(format!("failed to read game info: {}", _error));
+                }
+            }
+
             false
         }
         Some((Command::Help, _)) => {
@@ -120,17 +158,15 @@ pub fn _command_execute(
         Some((Command::Stop, _)) => {
             if let Some(_child) = _game_process {
                 match _child.kill() {
-                    Ok(_) => {
-                        match _child.wait() {
-                            Ok(_) => {
-                                _output.push("game stopped".to_string());
-                                *_game_process = None;
-                            }
-                            Err(_error) => {
-                                _output.push(format!("failed to wait for game: {}", _error));
-                            }
+                    Ok(_) => match _child.wait() {
+                        Ok(_) => {
+                            _output.push("game stopped".to_string());
+                            *_game_process = None;
                         }
-                    }
+                        Err(_error) => {
+                            _output.push(format!("failed to wait for game: {}", _error));
+                        }
+                    },
                     Err(_error) => {
                         _output.push(format!("failed to stop game: {}", _error));
                     }

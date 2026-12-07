@@ -35,23 +35,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut _selected_option: usize = 0;
     let mut _game_process: Option<Child> = None;
     let (_tx, mut _rx) = tokio::sync::mpsc::unbounded_channel::<String>();
-    match _get_latest_release().await {
-        Ok(_release) => {
-        _output.push(format!("Latest version: {}", _release._tag_name));
-        _output.push(format!("Update: {}", _release._name)); 
+
+    tokio::spawn(async move {
+        match updater::_get_latest_release().await {
+            Ok(_release) => {
+                let _ = _tx.send(format!("Latest version: {}", _release._tag_name));
+                let _ = _tx.send(format!("Update: {}", _release._name));
+            }
+            Err(_error) => {
+                let _ = _tx.send(format!("Data read failed! Error: {}", _error));
+            }
         }
-        Err(_error) => {
-            output.push(format!("Data read failed! Error: {}", _error));
-        }
-    }
+    });
 
     crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
     let _result = ratatui::run(|terminal| -> std::io::Result<()> {
         let mut _cursor_visible = true;
         let mut _last_blink = Instant::now();
         let _block = ratatui::widgets::Block::bordered();
-
         loop {
+            while let Ok(_message) = _rx.try_recv() {
+                _output.push(_message);
+            }
             let _process_status = match _game_process.as_mut() {
                 Some(_child) => match _child.try_wait() {
                     Ok(Some(_status)) => Some(Ok(_status)),
@@ -156,11 +161,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         && matches!(&_settings_state, SettingsState::Edit)
                                     {
                                         _change_setting(&mut _graphics, _selected_option, -1);
-_state.graphics = _graphics.clone();
+                                        _state.graphics = _graphics.clone();
 
-if let Err(_error) = state::_save_state(&_state) {
-    _output.push(format!("failed to save settings: {}", _error));
-}
+                                        if let Err(_error) = state::_save_state(&_state) {
+                                            _output.push(format!(
+                                                "failed to save settings: {}",
+                                                _error
+                                            ));
+                                        }
                                         let _ = state::_save_state(&_state);
                                     } else if matches!(&_menu_state, MenuState::Settings)
                                         && matches!(&_settings_state, SettingsState::View)
@@ -182,11 +190,14 @@ if let Err(_error) = state::_save_state(&_state) {
                                     {
                                         _change_setting(&mut _graphics, _selected_option, 1);
                                         let _ = state::_save_state(&_state);
-_state.graphics = _graphics.clone();
+                                        _state.graphics = _graphics.clone();
 
-if let Err(_error) = state::_save_state(&_state) {
-    _output.push(format!("failed to save settings: {}", _error));
-}
+                                        if let Err(_error) = state::_save_state(&_state) {
+                                            _output.push(format!(
+                                                "failed to save settings: {}",
+                                                _error
+                                            ));
+                                        }
                                     } else if matches!(&_menu_state, MenuState::Settings)
                                         && matches!(&_settings_state, SettingsState::View)
                                     {

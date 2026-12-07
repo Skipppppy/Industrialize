@@ -3,6 +3,8 @@ members = ["game", "sim", "launcher"]
 resolver = "2"
 
 [workspace.package]
+version = "0.0.1"
+edition = "2024"
 license = "MIT"
 
 [profile.dev]
@@ -14,3 +16,9 @@ opt-level = 3
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+[workspace.metadata.industrialize]
+display_name = "Industrialize"
+developer = "kerchensky molochny zavod"
+engine = "Bevy (Rust)"
+engine_version = "0.20.1"
