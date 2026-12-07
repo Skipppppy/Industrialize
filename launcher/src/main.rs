@@ -11,6 +11,7 @@ mod command;
 mod menu;
 mod settings;
 mod state;
+mod updater;
 
 pub enum MenuState {
     Main,
@@ -22,7 +23,8 @@ pub enum SettingsState {
     Edit,
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut _output = Vec::<String>::new();
     let mut _state = state::_load_state();
     let mut _graphics = _state.graphics.clone();
@@ -32,9 +34,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut _settings_state = SettingsState::View;
     let mut _selected_option: usize = 0;
     let mut _game_process: Option<Child> = None;
+    let (_tx, mut _rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    match _get_latest_release().await {
+        Ok(_release) => {
+        _output.push(format!("Latest version: {}", _release._tag_name));
+        _output.push(format!("Update: {}", _release._name)); 
+        }
+        Err(_error) => {
+            output.push(format!("Data read failed! Error: {}", _error));
+        }
+    }
 
     crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
-
     let _result = ratatui::run(|terminal| -> std::io::Result<()> {
         let mut _cursor_visible = true;
         let mut _last_blink = Instant::now();
