@@ -39,12 +39,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(async move {
         match updater::_get_latest_release().await {
             Ok(_release) => {
-                let _ = _tx.send(format!("Latest version: {}", _release._tag_name));
-                let _ = _tx.send(format!("Update: {}", _release._name));
+                let _current = env!("CARGO_PKG_VERSION");
+                let _latest = &_release._tag_name;
+
+                if updater::_check_update(_current, _latest) {
+                    let _ = _tx.send("New update available!".to_string());
+                    let _ = _tx.send(format!("Name: {}", _release._name));
+                    let _ = _tx.send(format!("Version: {}", _latest));
+                } else {
+                    let _ = _tx.send("You are using the latest version.".to_string());
+                }
             }
-            Err(_error) => {
-                let _ = _tx.send(format!("Data read failed! Error: {}", _error));
-            }
+            Err(_error) => match _error {
+                updater::updater_error::Timeout => {
+                    let _ = _tx.send("GitHub request timed out (10 seconds).".to_string());
+                }
+                updater::updater_error::Request(_error) => {
+                    let _ = _tx.send(format!("GitHub request failed: {}", _error));
+                }
+            },
         }
     });
 
