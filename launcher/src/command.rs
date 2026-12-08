@@ -11,6 +11,7 @@ pub enum Command {
     Launch,
     Stop,
     Status,
+    Update,
 }
 
 #[derive(Deserialize)]
@@ -49,15 +50,32 @@ pub fn _enter_key(
     _scroll: &mut i32,
     _menu_state: &mut MenuState,
     _game_process: &mut Option<Child>,
+    _pending_release: &mut Option<crate::updater::github_release>,
+    _updater_busy: &mut bool,
+    _tx: &tokio::sync::mpsc::UnboundedSender<crate::updater::updater_message>,
 ) -> bool {
     _output.push(format!("> {}", _value));
+
     if _output.len() > 100 {
         _output.remove(0);
     }
+
     let _command = _command_parse(_value);
-    let _should_exit = _command_execute(_command, _output, _value, _menu_state, _game_process);
+
+    let _should_exit = _command_execute(
+        _command,
+        _output,
+        _value,
+        _menu_state,
+        _game_process,
+        _pending_release,
+        _updater_busy,
+        _tx,
+    );
+
     _value.clear();
     *_scroll = i32::MAX;
+
     _should_exit
 }
 
@@ -75,6 +93,7 @@ pub fn _command_parse(_value: &str) -> Option<(Command, Vec<&str>)> {
         "launch" => Some(Command::Launch),
         "stop" => Some(Command::Stop),
         "status" => Some(Command::Status),
+        "update" => Some(Command::Update),
         _ => None,
     };
 
@@ -87,6 +106,9 @@ pub fn _command_execute(
     _value: &str,
     _menu_state: &mut MenuState,
     _game_process: &mut Option<Child>,
+    _pending_release: &mut Option<crate::updater::github_release>,
+    _updater_busy: &mut bool,
+    _tx: &tokio::sync::mpsc::UnboundedSender<crate::updater::updater_message>,
 ) -> bool {
     match _command {
         Some((Command::Exit, _)) => true,
@@ -123,7 +145,43 @@ pub fn _command_execute(
             _output.push("├ info - display information about the application".to_string());
             _output.push("├ stop - stop the running game".to_string());
             _output.push("├ status - check the status of the game".to_string());
+            _output.push("├ update check - search for new releases".to_string());
+            _output.push("├ update confirm - download the available update".to_string());
             _output.push("└ launch - start the game".to_string());
+            false
+        }
+        Some((Command::Update, _arguments)) => {
+            match _arguments.first().copied() {
+                Some("check") => {
+                    if *_updater_busy {
+                        _output.push("Updater is busy".to_string());
+                    } else {
+                        *_updater_busy = true;
+                        *_pending_release = None;
+                        _output.push("Checking for updates...".to_string());
+                        crate::updater::_start_release_check(_tx.clone());
+                    }
+                }
+                Some("confirm") => {
+                    if *_updater_busy {
+                        _output.push("Updater is busy".to_string());
+                    } else if let Some(_asset) = _pending_release
+                        .as_ref()
+                        .and_then(crate::updater::_select_asset)
+                        .cloned()
+                    {
+                        *_updater_busy = true;
+                        _output.push("Starting download...".to_string());
+                        crate::updater::_start_download(_asset, _tx.clone());
+                    } else {
+                        _output.push("No update available. Use update check first.".to_string());
+                    }
+                }
+                _ => {
+                    _output.push("Usage: update <check|confirm>".to_string());
+                }
+            }
+
             false
         }
         Some((Command::Launch, _arguments)) => {
@@ -132,9 +190,21 @@ pub fn _command_execute(
                 return false;
             }
 
-            let mut _process = ProcessCommand::new("cargo");
-            _process.current_dir("C:/Users/1/Documents/Industrialize");
-            _process.args(["run", "-p", "game", "--"]);
+            let _directory = match std::env::current_exe()
+                .ok()
+                .and_then(|_path| _path.parent().map(|_parent| _parent.to_path_buf()))
+            {
+                Some(_directory) => _directory,
+                None => {
+                    _output.push("failed to locate launcher directory".to_string());
+                    return false;
+                }
+            };
+
+            let _game_path = _directory.join("game.exe");
+
+            let mut _process = ProcessCommand::new(_game_path);
+            _process.current_dir(&_directory);
 
             for _argument in _arguments {
                 _process.arg(_argument);
@@ -174,6 +244,7 @@ pub fn _command_execute(
             } else {
                 _output.push("no game is currently running".to_string());
             }
+
             false
         }
         Some((Command::Status, _)) => {
@@ -193,6 +264,7 @@ pub fn _command_execute(
             } else {
                 _output.push("no game is currently running".to_string());
             }
+
             false
         }
         None => {

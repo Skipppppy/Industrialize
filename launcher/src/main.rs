@@ -2,11 +2,12 @@ use crate::command::_enter_key;
 use crate::menu::_draw_main_menu;
 use crate::settings::{
     _change_setting, _draw_settings_menu, _get_settings_count, _get_settings_rows, _move_selection,
-    _settings_columns, GraphicsOptions,
+    _settings_columns,
 };
 use crossterm::event;
 use std::process::Child;
 use std::time::{Duration, Instant};
+
 mod command;
 mod menu;
 mod settings;
@@ -34,42 +35,70 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut _settings_state = SettingsState::View;
     let mut _selected_option: usize = 0;
     let mut _game_process: Option<Child> = None;
-    let (_tx, mut _rx) = tokio::sync::mpsc::unbounded_channel::<String>();
 
-    tokio::spawn(async move {
-        match updater::_get_latest_release().await {
-            Ok(_release) => {
-                let _current = env!("CARGO_PKG_VERSION");
-                let _latest = &_release._tag_name;
+    let (_tx, mut _rx) = tokio::sync::mpsc::unbounded_channel::<updater::updater_message>();
 
-                if updater::_check_update(_current, _latest) {
-                    let _ = _tx.send("New update available!".to_string());
-                    let _ = _tx.send(format!("Name: {}", _release._name));
-                    let _ = _tx.send(format!("Version: {}", _latest));
-                } else {
-                    let _ = _tx.send("You are using the latest version.".to_string());
-                }
-            }
-            Err(_error) => match _error {
-                updater::updater_error::Timeout => {
-                    let _ = _tx.send("GitHub request timed out (10 seconds).".to_string());
-                }
-                updater::updater_error::Request(_error) => {
-                    let _ = _tx.send(format!("GitHub request failed: {}", _error));
-                }
-            },
-        }
-    });
+    let mut _pending_release: Option<updater::github_release> = None;
+    let mut _updater_busy = true;
+
+    updater::_start_release_check(_tx.clone());
 
     crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
+
     let _result = ratatui::run(|terminal| -> std::io::Result<()> {
         let mut _cursor_visible = true;
         let mut _last_blink = Instant::now();
         let _block = ratatui::widgets::Block::bordered();
+
         loop {
             while let Ok(_message) = _rx.try_recv() {
-                _output.push(_message);
+                match _message {
+                    updater::updater_message::Release(Ok(_release)) => {
+                        let _latest = &_release._tag_name;
+                        let _current = env!("CARGO_PKG_VERSION");
+
+                        if updater::_check_update(_current, _latest) {
+                            _output.push("New update available!".to_string());
+                            _output.push(format!("Name: {}", _release._name));
+                            _output.push(format!("Version: {}", _latest));
+                            _pending_release = Some(_release);
+                        } else {
+                            _output.push("You are using the latest version.".to_string());
+                            _pending_release = None;
+                        }
+
+                        _updater_busy = false;
+                    }
+                    updater::updater_message::Release(Err(_error)) => {
+                        _output.push(format!("Update check failed: {}", _error));
+                        _pending_release = None;
+                        _updater_busy = false;
+                    }
+                    updater::updater_message::Download(Ok(_bytes)) => {
+                        let _path = std::env::temp_dir().join("industrialize-update.archive");
+
+                        match std::fs::write(&_path, &_bytes) {
+                            Ok(_) => {
+                                _output.push(format!(
+                                    "Archive downloaded and verified: {} bytes",
+                                    _bytes.len()
+                                ));
+                                _output.push(format!("Saved to: {}", _path.display()));
+                            }
+                            Err(_error) => {
+                                _output.push(format!("Failed to save archive: {}", _error));
+                            }
+                        }
+
+                        _updater_busy = false;
+                    }
+                    updater::updater_message::Download(Err(_error)) => {
+                        _output.push(format!("Download failed: {}", _error));
+                        _updater_busy = false;
+                    }
+                }
             }
+
             let _process_status = match _game_process.as_mut() {
                 Some(_child) => match _child.try_wait() {
                     Ok(Some(_status)) => Some(Ok(_status)),
@@ -89,6 +118,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             }
+
             if event::poll(Duration::from_millis(16))? {
                 match event::read()? {
                     event::Event::Key(_key) => {
@@ -140,17 +170,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 },
                                 event::KeyCode::Enter => match &_menu_state {
                                     MenuState::Main => {
-                                        if !_input.is_empty() {
-                                            if _enter_key(
-                                                &mut _input,
-                                                &mut _output,
-                                                &mut _scroll,
-                                                &mut _menu_state,
-                                                &mut _game_process,
-                                            ) {
-                                                break Ok(());
-                                            }
+                                        if _enter_key(
+                                            &mut _input,
+                                            &mut _output,
+                                            &mut _scroll,
+                                            &mut _menu_state,
+                                            &mut _game_process,
+                                            &mut _pending_release,
+                                            &mut _updater_busy,
+                                            &_tx,
+                                        ) {
+                                            break Ok(());
                                         }
+
+                                        _scroll = i32::MAX;
                                     }
                                     MenuState::Settings => {
                                         if matches!(&_settings_state, SettingsState::View) {
@@ -182,7 +215,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                 _error
                                             ));
                                         }
-                                        let _ = state::_save_state(&_state);
                                     } else if matches!(&_menu_state, MenuState::Settings)
                                         && matches!(&_settings_state, SettingsState::View)
                                     {
@@ -202,7 +234,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         && matches!(&_settings_state, SettingsState::Edit)
                                     {
                                         _change_setting(&mut _graphics, _selected_option, 1);
-                                        let _ = state::_save_state(&_state);
                                         _state.graphics = _graphics.clone();
 
                                         if let Err(_error) = state::_save_state(&_state) {
