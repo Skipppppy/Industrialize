@@ -153,6 +153,11 @@ pub fn _command_execute(
         Some((Command::Update, _arguments)) => {
             match _arguments.first().copied() {
                 Some("check") => {
+                    if _game_process.is_some() {
+                        _output.push("stop the game before updating".to_string());
+                    } else if *_updater_busy {
+                        _output.push("updater is busy".to_string());
+                    }
                     if *_updater_busy {
                         _output.push("updater is busy".to_string());
                     } else {

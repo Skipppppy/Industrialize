@@ -17,11 +17,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$parent = Get-Process -Id $parentPid -ErrorAction SilentlyContinue
-if ($parent) {
-    $parent.WaitForExit()
-}
-
 $work = Join-Path $env:TEMP ("industrialize-update-" + [guid]::NewGuid().ToString("N"))
 $stage = Join-Path $work "stage"
 $backup = Join-Path $work "backup"
@@ -34,6 +29,8 @@ $launcherBackedUp = $false
 $gameBackedUp = $false
 $assetsBackedUp = $false
 
+$completed = $false
+
 $oldLauncher = Join-Path $installPath "launcher.exe"
 $oldGame = Join-Path $installPath "game.exe"
 $oldAssets = Join-Path $installPath "assets"
@@ -42,7 +39,13 @@ $backupLauncher = Join-Path $backup "launcher.exe"
 $backupGame = Join-Path $backup "game.exe"
 $backupAssets = Join-Path $backup "assets"
 
+$newLauncherTemp = Join-Path $installPath ".launcher.exe.new"
+$newGameTemp = Join-Path $installPath ".game.exe.new"
+$newAssetsTemp = Join-Path $installPath ".assets.new"
+
 try {
+    Wait-Process -Id $parentPid -ErrorAction SilentlyContinue
+
     New-Item -ItemType Directory -Force -Path $stage | Out-Null
     New-Item -ItemType Directory -Force -Path $backup | Out-Null
 
@@ -65,63 +68,77 @@ try {
     }
 
     if (Test-Path $oldLauncher) {
-        Move-Item $oldLauncher $backupLauncher
+        Move-Item -LiteralPath $oldLauncher -Destination $backupLauncher
         $launcherBackedUp = $true
     }
 
     if (Test-Path $oldGame) {
-        Move-Item $oldGame $backupGame
+        Move-Item -LiteralPath $oldGame -Destination $backupGame
         $gameBackedUp = $true
     }
 
     if (Test-Path $oldAssets) {
-        Move-Item $oldAssets $backupAssets
+        Move-Item -LiteralPath $oldAssets -Destination $backupAssets
         $assetsBackedUp = $true
     }
 
+    Copy-Item -LiteralPath $newLauncher -Destination $newLauncherTemp
+    Move-Item -LiteralPath $newLauncherTemp -Destination $oldLauncher
     $launcherInstalled = $true
-    Copy-Item $newLauncher $oldLauncher
 
+    Copy-Item -LiteralPath $newGame -Destination $newGameTemp
+    Move-Item -LiteralPath $newGameTemp -Destination $oldGame
     $gameInstalled = $true
-    Copy-Item $newGame $oldGame
 
+    Copy-Item -LiteralPath $newAssets -Destination $newAssetsTemp -Recurse
+    Move-Item -LiteralPath $newAssetsTemp -Destination $oldAssets
     $assetsInstalled = $true
-    Copy-Item $newAssets $oldAssets -Recurse
-    
+
     Start-Process -FilePath $oldLauncher -WorkingDirectory $installPath
 
-    Remove-Item $work -Recurse -Force
-    Remove-Item $archivePath -Force -ErrorAction SilentlyContinue
+    $completed = $true
 }
 catch {
     Write-Host "Update failed: $_" -ForegroundColor Red
 
-    if ($launcherInstalled -and (Test-Path $oldLauncher)) {
-        Remove-Item $oldLauncher -Force
+    Remove-Item -LiteralPath $newLauncherTemp -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $newGameTemp -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $newAssetsTemp -Recurse -Force -ErrorAction SilentlyContinue
+
+    if ($launcherInstalled) {
+        Remove-Item -LiteralPath $oldLauncher -Force -ErrorAction SilentlyContinue
     }
 
-    if ($gameInstalled -and (Test-Path $oldGame)) {
-        Remove-Item $oldGame -Force
+    if ($gameInstalled) {
+        Remove-Item -LiteralPath $oldGame -Force -ErrorAction SilentlyContinue
     }
 
-    if ($assetsInstalled -and (Test-Path $oldAssets)) {
-        Remove-Item $oldAssets -Recurse -Force
+    if ($assetsInstalled) {
+        Remove-Item -LiteralPath $oldAssets -Recurse -Force -ErrorAction SilentlyContinue
     }
 
     if ($launcherBackedUp -and (Test-Path $backupLauncher)) {
-        Move-Item $backupLauncher $oldLauncher
+        Move-Item -LiteralPath $backupLauncher -Destination $oldLauncher
     }
 
     if ($gameBackedUp -and (Test-Path $backupGame)) {
-        Move-Item $backupGame $oldGame
+        Move-Item -LiteralPath $backupGame -Destination $oldGame
     }
 
     if ($assetsBackedUp -and (Test-Path $backupAssets)) {
-        Move-Item $backupAssets $oldAssets
+        Move-Item -LiteralPath $backupAssets -Destination $oldAssets
     }
 
-    Write-Host "Rollback completed." -ForegroundColor Green
+    Write-Host "Rollback completed." -ForegroundColor Yellow
     Read-Host "Press Enter to close"
+}
+finally {
+    if ($completed) {
+        Remove-Item -LiteralPath $archivePath -Force -ErrorAction SilentlyContinue
+    }
+
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 }
 "#;
 
