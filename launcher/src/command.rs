@@ -158,13 +158,13 @@ pub fn _command_execute(
                     } else {
                         *_updater_busy = true;
                         *_pending_release = None;
-                        _output.push("Checking for updates...".to_string());
+                        _output.push("checking for updates...".to_string());
                         crate::updater::_start_release_check(_tx.clone());
                     }
                 }
                 Some("confirm") => {
                     if *_updater_busy {
-                        _output.push("Updater is busy".to_string());
+                        _output.push("updater is busy".to_string());
                     } else if let Some(_asset) = _pending_release
                         .as_ref()
                         .and_then(crate::updater::_select_asset)
@@ -174,11 +174,11 @@ pub fn _command_execute(
                         _output.push("Starting download...".to_string());
                         crate::updater::_start_download(_asset, _tx.clone());
                     } else {
-                        _output.push("No update available. Use update check first.".to_string());
+                        _output.push("no update available. Use update check first.".to_string());
                     }
                 }
                 _ => {
-                    _output.push("Usage: update <check|confirm>".to_string());
+                    _output.push("usage: update <check|confirm>".to_string());
                 }
             }
 

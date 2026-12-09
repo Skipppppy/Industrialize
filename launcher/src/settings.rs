@@ -1,3 +1,5 @@
+#![allow(non_camel_case_types)]
+#![allow(non_upper_case_globals)]
 use crossterm::event;
 use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Clone)]

@@ -3,7 +3,7 @@ members = ["game", "sim", "launcher"]
 resolver = "2"
 
 [workspace.package]
-version = "0.0.1"
+version = "0.0.2"
 edition = "2024"
 license = "MIT"
 
@@ -18,7 +18,7 @@ lto = "thin"
 codegen-units = 1
 
 [workspace.metadata.industrialize]
-display_name = "Industrialize"
+display_name = "industrialize"
 developer = "kerchensky molochny zavod"
-engine = "Bevy (Rust)"
+engine = "bevy (rust)"
 engine_version = "0.20.1"

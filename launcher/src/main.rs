@@ -1,3 +1,5 @@
+#![allow(non_camel_case_types)]
+#![allow(non_upper_case_globals)]
 use crate::command::_enter_key;
 use crate::menu::_draw_main_menu;
 use crate::settings::{

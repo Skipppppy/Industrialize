@@ -1,3 +1,5 @@
+#![allow(non_camel_case_types)]
+#![allow(non_upper_case_globals)]
 pub const _logo: &str = r#"ooooo                   .o8                           .             o8o            oooo   o8o        prototype
 `888'                  "888                         .o8             `"'            `888   `"'                       
  888  ooo. .oo.    .oooo888  oooo  oooo   .oooo.o .o888oo oooo d8b oooo   .oooo.    888  oooo    oooooooo  .ooooo.  
