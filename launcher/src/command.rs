@@ -146,7 +146,7 @@ pub fn _command_execute(
             _output.push("├ stop - stop the running game".to_string());
             _output.push("├ status - check the status of the game".to_string());
             _output.push("├ update check - search for new releases".to_string());
-            _output.push("├ update confirm - download the available update".to_string());
+            _output.push("├ update confirm - download and install the update".to_string());
             _output.push("└ launch - start the game".to_string());
             false
         }
@@ -154,7 +154,7 @@ pub fn _command_execute(
             match _arguments.first().copied() {
                 Some("check") => {
                     if *_updater_busy {
-                        _output.push("Updater is busy".to_string());
+                        _output.push("updater is busy".to_string());
                     } else {
                         *_updater_busy = true;
                         *_pending_release = None;
@@ -165,13 +165,15 @@ pub fn _command_execute(
                 Some("confirm") => {
                     if *_updater_busy {
                         _output.push("updater is busy".to_string());
+                    } else if _game_process.is_some() {
+                        _output.push("stop the game before installing an update".to_string());
                     } else if let Some(_asset) = _pending_release
                         .as_ref()
                         .and_then(crate::updater::_select_asset)
                         .cloned()
                     {
                         *_updater_busy = true;
-                        _output.push("Starting download...".to_string());
+                        _output.push("starting download...".to_string());
                         crate::updater::_start_download(_asset, _tx.clone());
                     } else {
                         _output.push("no update available. Use update check first.".to_string());
@@ -185,6 +187,11 @@ pub fn _command_execute(
             false
         }
         Some((Command::Launch, _arguments)) => {
+            if *_updater_busy {
+                _output.push("wait until the updater finishes".to_string());
+                return false;
+            }
+
             if _game_process.is_some() {
                 _output.push("game is already running".to_string());
                 return false;

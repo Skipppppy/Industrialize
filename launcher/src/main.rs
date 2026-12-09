@@ -1,5 +1,6 @@
 #![allow(non_camel_case_types)]
 #![allow(non_upper_case_globals)]
+
 use crate::command::_enter_key;
 use crate::menu::_draw_main_menu;
 use crate::settings::{
@@ -7,10 +8,12 @@ use crate::settings::{
     _settings_columns,
 };
 use crossterm::event;
+use std::path::PathBuf;
 use std::process::Child;
 use std::time::{Duration, Instant};
 
 mod command;
+mod installer;
 mod menu;
 mod settings;
 mod state;
@@ -42,6 +45,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut _pending_release: Option<updater::github_release> = None;
     let mut _updater_busy = true;
+    let mut _install_archive: Option<PathBuf> = None;
 
     updater::_start_release_check(_tx.clone());
 
@@ -60,45 +64,59 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let _current = env!("CARGO_PKG_VERSION");
 
                         if updater::_check_update(_current, _latest) {
-                            _output.push("New update available!".to_string());
-                            _output.push(format!("Name: {}", _release._name));
-                            _output.push(format!("Version: {}", _latest));
+                            _output.push("new update available!".to_string());
+                            _output.push(format!("name: {}", _release._name));
+                            _output.push(format!("version: {}", _latest));
                             _pending_release = Some(_release);
                         } else {
-                            _output.push("You are using the latest version.".to_string());
+                            _output.push("you are using the latest version.".to_string());
                             _pending_release = None;
                         }
 
                         _updater_busy = false;
                     }
                     updater::updater_message::Release(Err(_error)) => {
-                        _output.push(format!("Update check failed: {}", _error));
+                        _output.push(format!("update check failed: {}", _error));
                         _pending_release = None;
                         _updater_busy = false;
                     }
                     updater::updater_message::Download(Ok(_bytes)) => {
-                        let _path = std::env::temp_dir().join("industrialize-update.archive");
+                        let _extension = if cfg!(target_os = "windows") {
+                            "zip"
+                        } else {
+                            "tar.gz"
+                        };
+
+                        let _path = std::env::temp_dir().join(format!(
+                            "industrialize-update-{}.{}",
+                            std::process::id(),
+                            _extension
+                        ));
 
                         match std::fs::write(&_path, &_bytes) {
                             Ok(_) => {
                                 _output.push(format!(
-                                    "Archive downloaded and verified: {} bytes",
+                                    "archive downloaded and verified: {} bytes",
                                     _bytes.len()
                                 ));
-                                _output.push(format!("Saved to: {}", _path.display()));
+                                _output.push("preparing installation...".to_string());
+                                _install_archive = Some(_path);
                             }
                             Err(_error) => {
-                                _output.push(format!("Failed to save archive: {}", _error));
+                                _output.push(format!("failed to save archive: {}", _error));
+                                _updater_busy = false;
                             }
                         }
-
-                        _updater_busy = false;
                     }
                     updater::updater_message::Download(Err(_error)) => {
-                        _output.push(format!("Download failed: {}", _error));
+                        _output.push(format!("download failed: {}", _error));
                         _updater_busy = false;
                     }
                 }
+            }
+
+            if _install_archive.is_some() {
+                break Ok(());
             }
 
             let _process_status = match _game_process.as_mut() {
@@ -299,6 +317,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     crossterm::execute!(std::io::stdout(), event::DisableMouseCapture)?;
 
     _result?;
+
+    if let Some(_archive) = _install_archive {
+        installer::_start_install(&_archive).map_err(|_error| std::io::Error::other(_error))?;
+    }
 
     Ok(())
 }
