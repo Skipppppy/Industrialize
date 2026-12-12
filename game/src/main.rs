@@ -32,12 +32,18 @@ fn main() {
     let _item_registry = items::load_item_registry().unwrap_or_else(|_error| {
         panic!("{}", _error);
     });
-
+    let _config_path = std::env::current_exe()
+    .expect("failed to locate game executable")
+    .parent()
+    .expect("failed to locate game directory")
+    .join("config.toml");
+    let _config = sim::config::load_config(&_config_path)
+    .unwrap_or_else(|_error| panic!("failed to load config: {}", _error));
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Industrialize".to_string(),
-                resolution: (1280, 720).into(),
+                resolution: (_config.graphics.width, _config.graphics.height).into(),
                 resizable: true,
                 present_mode: PresentMode::Mailbox,
                 ..default()

@@ -16,7 +16,6 @@ mod command;
 mod installer;
 mod menu;
 mod settings;
-mod state;
 mod updater;
 
 pub enum MenuState {
@@ -32,8 +31,14 @@ pub enum SettingsState {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut _output = Vec::<String>::new();
-    let mut _state = state::_load_state();
-    let mut _graphics = _state.graphics.clone();
+    let _config_path = std::env::current_exe()?
+        .parent()
+        .ok_or("failed to locate launcher directory")?
+        .join("config.toml");
+    let mut _config = sim::config::load_config(&_config_path)?;
+    if !_config_path.exists() {
+        sim::config::save_config(&_config_path, &_config)?;
+    }
     let mut _menu_state = MenuState::Main;
     let mut _input = String::new();
     let mut _scroll: i32 = 0;
@@ -158,10 +163,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         SettingsState::View => {
                                             _selected_option = _move_selection(
                                                 _selected_option,
-                                                _get_settings_count(&_graphics),
+                                                _get_settings_count(&_config.graphics),
                                                 event::KeyCode::Up,
                                                 _get_settings_rows(
-                                                    _get_settings_count(&_graphics),
+                                                    _get_settings_count(&_config.graphics),
                                                     _settings_columns,
                                                 ),
                                             );
@@ -177,10 +182,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         SettingsState::View => {
                                             _selected_option = _move_selection(
                                                 _selected_option,
-                                                _get_settings_count(&_graphics),
+                                                _get_settings_count(&_config.graphics),
                                                 event::KeyCode::Down,
                                                 _get_settings_rows(
-                                                    _get_settings_count(&_graphics),
+                                                    _get_settings_count(&_config.graphics),
                                                     _settings_columns,
                                                 ),
                                             );
@@ -226,24 +231,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     if matches!(&_menu_state, MenuState::Settings)
                                         && matches!(&_settings_state, SettingsState::Edit)
                                     {
-                                        _change_setting(&mut _graphics, _selected_option, -1);
-                                        _state.graphics = _graphics.clone();
-
-                                        if let Err(_error) = state::_save_state(&_state) {
-                                            _output.push(format!(
-                                                "failed to save settings: {}",
-                                                _error
-                                            ));
-                                        }
+                                        _change_setting(&mut _config.graphics, _selected_option, -1);
+                                    if let Err(_error) = sim::config::save_config(&_config_path, &_config) {
+                                        _output.push(format!("failed to save settings: {}", _error));
+                                    }
                                     } else if matches!(&_menu_state, MenuState::Settings)
                                         && matches!(&_settings_state, SettingsState::View)
                                     {
                                         _selected_option = _move_selection(
                                             _selected_option,
-                                            _get_settings_count(&_graphics),
+                                            _get_settings_count(&_config.graphics),
                                             event::KeyCode::Left,
                                             _get_settings_rows(
-                                                _get_settings_count(&_graphics),
+                                                _get_settings_count(&_config.graphics),
                                                 _settings_columns,
                                             ),
                                         );
@@ -253,24 +253,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     if matches!(&_menu_state, MenuState::Settings)
                                         && matches!(&_settings_state, SettingsState::Edit)
                                     {
-                                        _change_setting(&mut _graphics, _selected_option, 1);
-                                        _state.graphics = _graphics.clone();
-
-                                        if let Err(_error) = state::_save_state(&_state) {
-                                            _output.push(format!(
-                                                "failed to save settings: {}",
-                                                _error
-                                            ));
-                                        }
+                                        _change_setting(&mut _config.graphics, _selected_option, 1);
+                                    if let Err(_error) = sim::config::save_config(&_config_path, &_config) {
+                                        _output.push(format!("failed to save settings: {}", _error));
+                                    }
                                     } else if matches!(&_menu_state, MenuState::Settings)
                                         && matches!(&_settings_state, SettingsState::View)
                                     {
                                         _selected_option = _move_selection(
                                             _selected_option,
-                                            _get_settings_count(&_graphics),
+                                            _get_settings_count(&_config.graphics),
                                             event::KeyCode::Right,
                                             _get_settings_rows(
-                                                _get_settings_count(&_graphics),
+                                                _get_settings_count(&_config.graphics),
                                                 _settings_columns,
                                             ),
                                         );
@@ -308,7 +303,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     _draw_main_menu(frame, &_block, &_output, &_input, _scroll, _cursor_visible);
                 }
                 MenuState::Settings => {
-                    _draw_settings_menu(frame, &_block, &_graphics, _selected_option);
+                    _draw_settings_menu(frame, &_block, &_config.graphics, _selected_option);
                 }
             })?;
         }
