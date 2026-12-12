@@ -1,15 +1,15 @@
-use crate::settings::GraphicsOptions;
+use sim::config::GraphicsConfig;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct LauncherState {
-    pub graphics: GraphicsOptions,
+    pub graphics: GraphicsConfig,
 }
 
 impl Default for LauncherState {
     fn default() -> Self {
         Self {
-            graphics: GraphicsOptions::default(),
+            graphics: GraphicsConfig::default(),
         }
     }
 }

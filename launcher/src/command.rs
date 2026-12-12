@@ -214,7 +214,10 @@ pub fn _command_execute(
             };
 
             let _game_path = _directory.join("game.exe");
-
+            if !_game_path.is_file() {
+                _output.push("game.exe not found. Game is not installed.".to_string());
+                return false;
+            }
             let mut _process = ProcessCommand::new(_game_path);
             _process.current_dir(&_directory);
 
