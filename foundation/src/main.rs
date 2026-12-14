@@ -3,6 +3,7 @@
 #![allow(non_upper_case_globals)]
 use bevy::prelude::*;
 use bevy::window::PresentMode;
+use mod_api::{_mod_api_major,_mod_api_minor};
 
 fn main() {
     let _config_path = std::env::current_exe()

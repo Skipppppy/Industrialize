@@ -1,5 +1,5 @@
 [workspace]
-members = ["game", "sim", "launcher"]
+members = ["foundation", "sim", "launcher", "mod_api"]
 resolver = "2"
 
 [workspace.package]
