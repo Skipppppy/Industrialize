@@ -1,3 +1,4 @@
+
 #![allow(non_camel_case_types)]
 #![allow(non_upper_case_globals)]
 
@@ -8,7 +9,6 @@ use crate::settings::{
     _settings_columns,
 };
 use crossterm::event;
-use std::path::PathBuf;
 use std::process::Child;
 use std::time::{Duration, Instant};
 
@@ -16,7 +16,6 @@ mod command;
 mod installer;
 mod menu;
 mod settings;
-mod updater;
 
 pub enum MenuState {
     Main,
@@ -28,31 +27,26 @@ pub enum SettingsState {
     Edit,
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut _output = Vec::<String>::new();
+
     let _config_path = std::env::current_exe()?
         .parent()
         .ok_or("failed to locate launcher directory")?
         .join("config.toml");
+
     let mut _config = sim::config::load_config(&_config_path)?;
+
     if !_config_path.exists() {
         sim::config::save_config(&_config_path, &_config)?;
     }
+
     let mut _menu_state = MenuState::Main;
     let mut _input = String::new();
     let mut _scroll: i32 = 0;
     let mut _settings_state = SettingsState::View;
     let mut _selected_option: usize = 0;
     let mut _game_process: Option<Child> = None;
-
-    let (_tx, mut _rx) = tokio::sync::mpsc::unbounded_channel::<updater::updater_message>();
-
-    let mut _pending_release: Option<updater::github_release> = None;
-    let mut _updater_busy = true;
-    let mut _install_archive: Option<PathBuf> = None;
-
-    updater::_start_release_check(_tx.clone());
 
     crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
 
@@ -62,68 +56,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _block = ratatui::widgets::Block::bordered();
 
         loop {
-            while let Ok(_message) = _rx.try_recv() {
-                match _message {
-                    updater::updater_message::Release(Ok(_release)) => {
-                        let _latest = &_release._tag_name;
-                        let _current = env!("CARGO_PKG_VERSION");
-
-                        if updater::_check_update(_current, _latest) {
-                            _output.push("new update available!".to_string());
-                            _output.push(format!("name: {}", _release._name));
-                            _output.push(format!("version: {}", _latest));
-                            _pending_release = Some(_release);
-                        } else {
-                            _output.push("you are using the latest version.".to_string());
-                            _pending_release = None;
-                        }
-
-                        _updater_busy = false;
-                    }
-                    updater::updater_message::Release(Err(_error)) => {
-                        _output.push(format!("update check failed: {}", _error));
-                        _pending_release = None;
-                        _updater_busy = false;
-                    }
-                    updater::updater_message::Download(Ok(_bytes)) => {
-                        let _extension = if cfg!(target_os = "windows") {
-                            "zip"
-                        } else {
-                            "tar.gz"
-                        };
-
-                        let _path = std::env::temp_dir().join(format!(
-                            "industrialize-update-{}.{}",
-                            std::process::id(),
-                            _extension
-                        ));
-
-                        match std::fs::write(&_path, &_bytes) {
-                            Ok(_) => {
-                                _output.push(format!(
-                                    "archive downloaded and verified: {} bytes",
-                                    _bytes.len()
-                                ));
-                                _output.push("preparing installation...".to_string());
-                                _install_archive = Some(_path);
-                            }
-                            Err(_error) => {
-                                _output.push(format!("failed to save archive: {}", _error));
-                                _updater_busy = false;
-                            }
-                        }
-                    }
-                    updater::updater_message::Download(Err(_error)) => {
-                        _output.push(format!("download failed: {}", _error));
-                        _updater_busy = false;
-                    }
-                }
-            }
-
-            if _install_archive.is_some() {
-                break Ok(());
-            }
-
             let _process_status = match _game_process.as_mut() {
                 Some(_child) => match _child.try_wait() {
                     Ok(Some(_status)) => Some(Ok(_status)),
@@ -201,9 +133,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             &mut _scroll,
                                             &mut _menu_state,
                                             &mut _game_process,
-                                            &mut _pending_release,
-                                            &mut _updater_busy,
-                                            &_tx,
                                         ) {
                                             break Ok(());
                                         }
@@ -231,10 +160,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     if matches!(&_menu_state, MenuState::Settings)
                                         && matches!(&_settings_state, SettingsState::Edit)
                                     {
-                                        _change_setting(&mut _config.graphics, _selected_option, -1);
-                                    if let Err(_error) = sim::config::save_config(&_config_path, &_config) {
-                                        _output.push(format!("failed to save settings: {}", _error));
-                                    }
+                                        _change_setting(
+                                            &mut _config.graphics,
+                                            _selected_option,
+                                            -1,
+                                        );
+
+                                        if let Err(_error) =
+                                            sim::config::save_config(&_config_path, &_config)
+                                        {
+                                            _output.push(format!(
+                                                "failed to save settings: {}",
+                                                _error
+                                            ));
+                                        }
                                     } else if matches!(&_menu_state, MenuState::Settings)
                                         && matches!(&_settings_state, SettingsState::View)
                                     {
@@ -253,10 +192,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     if matches!(&_menu_state, MenuState::Settings)
                                         && matches!(&_settings_state, SettingsState::Edit)
                                     {
-                                        _change_setting(&mut _config.graphics, _selected_option, 1);
-                                    if let Err(_error) = sim::config::save_config(&_config_path, &_config) {
-                                        _output.push(format!("failed to save settings: {}", _error));
-                                    }
+                                        _change_setting(
+                                            &mut _config.graphics,
+                                            _selected_option,
+                                            1,
+                                        );
+
+                                        if let Err(_error) =
+                                            sim::config::save_config(&_config_path, &_config)
+                                        {
+                                            _output.push(format!(
+                                                "failed to save settings: {}",
+                                                _error
+                                            ));
+                                        }
                                     } else if matches!(&_menu_state, MenuState::Settings)
                                         && matches!(&_settings_state, SettingsState::View)
                                     {
@@ -300,10 +249,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             terminal.draw(|frame| match &_menu_state {
                 MenuState::Main => {
-                    _draw_main_menu(frame, &_block, &_output, &_input, _scroll, _cursor_visible);
+                    _draw_main_menu(
+                        frame,
+                        &_block,
+                        &_output,
+                        &_input,
+                        _scroll,
+                        _cursor_visible,
+                    );
                 }
                 MenuState::Settings => {
-                    _draw_settings_menu(frame, &_block, &_config.graphics, _selected_option);
+                    _draw_settings_menu(
+                        frame,
+                        &_block,
+                        &_config.graphics,
+                        _selected_option,
+                    );
                 }
             })?;
         }
@@ -312,10 +273,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     crossterm::execute!(std::io::stdout(), event::DisableMouseCapture)?;
 
     _result?;
-
-    if let Some(_archive) = _install_archive {
-        installer::_start_install(&_archive).map_err(|_error| std::io::Error::other(_error))?;
-    }
 
     Ok(())
 }
