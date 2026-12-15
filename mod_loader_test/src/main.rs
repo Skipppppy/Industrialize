@@ -3,7 +3,7 @@ use mod_api::lifecycle::mod_module_ref;
 use std::path::Path;
 
 fn main() {
-    let _path = Path::new("target/debug/libindustrialize.so");
+    let _path = Path::new("target/debug/industrialize.dll");
 
     let _module = mod_module_ref::load_from_file(_path)
         .expect("failed to load mod");
@@ -22,24 +22,40 @@ fn main() {
 
     let _functions = _module.functions();
 
-    let _context = mod_api::lifecycle::mod_context {
-        api_major: 999,
-        api_minor: mod_api::_mod_api_minor,
-        abi_major: mod_api::_mod_abi_major,
-        abi_minor: mod_api::_mod_abi_minor,
-    };
+let _context = mod_api::lifecycle::mod_context {
+    api_major: mod_api::_mod_api_major,
+    api_minor: mod_api::_mod_api_minor,
+    abi_major: mod_api::_mod_abi_major,
+    abi_minor: mod_api::_mod_abi_minor,
+};
 
 match (_functions.initialize)(_context) {
     abi_stable::std_types::RResult::ROk(()) => {
-        println!("Mod initialized");
+        println!("mod initialized");
     }
     abi_stable::std_types::RResult::RErr(_error) => {
-        println!("Mod initialization failed: {}", _error.message);
+        println!("mod initialization failed: {}", _error.message);
         return;
     }
 }
-(_functions.register)(_context).unwrap();
-(_functions.shutdown)(_context).unwrap();
+match (_functions.register)(_context) {
+        abi_stable::std_types::RResult::ROk(()) => {
+        println!("mod registered");
+    }
+    abi_stable::std_types::RResult::RErr(_error) => {
+        println!("mod registration failed: {}", _error.message);
+        return;
+    }
+}
+match (_functions.shutdown)(_context) {
+    abi_stable::std_types::RResult::ROk(()) => {
+        println!("mod shutdown completed");
+    }
+    abi_stable::std_types::RResult::RErr(_error) => {
+        println!("mod shutdown failed: {}", _error.message);
+        return;
+    }
+}
 
-println!("Mod lifecycle completed");
+println!("mod lifecycle completed");
 }

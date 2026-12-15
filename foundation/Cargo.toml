@@ -5,8 +5,12 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
-sim = {path = "../sim"}
-mod_api = {path = "../mod_api"}
-bevy = { version = "0.20.1", features = ["jpeg"]}
-ratatui = "0.30.2"
-crossterm = "0.29.0"
+sim = { path = "../sim" }
+mod_api = { path = "../mod_api" }
+bevy = { version = "0.20.1", features = ["jpeg"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+
+
+[lib]
+crate-type = ["rlib"]
