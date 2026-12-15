@@ -10,3 +10,6 @@ pub mod version;
 pub mod compatibility;
 pub mod mod_type;
 pub mod content;
+pub mod dependencies;
+pub mod conflicts;
+pub mod lifecycle;
