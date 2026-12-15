@@ -2,11 +2,19 @@ use mod_api::lifecycle::{mod_context,mod_error,mod_result,mod_functions,mod_modu
 use abi_stable::prefix_type::PrefixTypeTrait;
 
 pub extern "C" fn _initialize(_context: mod_context) -> mod_result {
-    Ok(()).into()
+    if !_context.is_compatible() {
+        return mod_api::lifecycle::mod_result::RErr(
+            mod_api::lifecycle::mod_error::new(
+                mod_api::lifecycle::_mod_error_invalid_context,
+                "Incompatible API or ABI version"
+            )
+        );
+    }
+    mod_api::lifecycle::mod_result::ROk(())
 }
 
 pub extern "C" fn _register(_context: mod_context) -> mod_result {
-    Ok(()).into()
+    mod_result::ROk(())
 }
 
 pub extern "C" fn _shutdown(_context: mod_context) -> mod_result {

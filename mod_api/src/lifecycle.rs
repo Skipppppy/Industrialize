@@ -11,7 +11,7 @@ pub const _mod_error_invalid_context: u32 = 4;
 pub const _mod_error_internal: u32 = 5;
 
 #[repr(C)]
-#[derive(StableAbi,Clone)]
+#[derive(StableAbi,Clone,Debug)]
 pub struct mod_error {
     pub code: u32,
     pub message: RString,
