@@ -1,141 +1,173 @@
 # Industrialize
 
-**Industrialize** is an open-source game project focused on exploration, survival, simulation, and building.
+Industrialize is an open-source game project written in Rust using the Bevy engine.
 
-The project is being developed publicly. Its source code is available for developers who want to study the project, contribute, create modifications, or work with the codebase.
+The project is designed around a modular architecture that separates the game runtime, simulation logic, modding interface, and application launcher.
 
-## Availability
+## Architecture
 
-Industrialize will have two distribution versions:
+The project consists of several independent components.
 
-### itch.io — Free Version
+### Launcher
 
-The free version will include:
+The Launcher is the main application entry point.
 
-- Tutorial
-- Main Game
-- Local Co-op
-- Modding Support
+Responsibilities:
+- Application initialization and configuration.
+- Starting and managing the Foundation runtime.
+- Managing installed mods and profiles.
+- Handling updates and application settings.
 
-These features will remain available for free on itch.io.
+### Foundation
 
-### Steam — Full Release
+Foundation is the core game runtime, implemented as a Rust library and linked directly into the Launcher.
 
-A full release is planned for Steam.
+Responsibilities:
+- Bevy-based runtime and rendering.
+- Mod discovery and loading.
+- Mod lifecycle management.
+- Registry and event systems.
+- Script execution.
+- Resource management.
+- Communication between game systems and mods.
 
-The Steam version will be the main commercial release of Industrialize.
+Foundation is designed to provide a common runtime for both built-in and third-party functionality.
 
-The open-source development process is also intended to make it possible for developers to work with the game's code and create code-based modifications for the Steam version.
+### Simulation (`sim`)
 
-## Open Source
+An independent Rust library containing game simulation logic.
 
-Industrialize is developed with an open-source approach.
+Responsibilities:
+- Mathematics and calculations.
+- Physics and simulation.
+- Procedural generation.
+- Game data structures and rules.
 
-The repository is intended for:
+The simulation layer does not depend on Bevy. This allows its logic to be reused independently of the rendering engine.
 
-- Learning from the game's source code
-- Community contributions
-- Bug fixes and improvements
-- Creating mods and custom content
-- Developing code-based extensions for the game
-- Experimenting with the game's systems and architecture
+### Mod API (`mod_api`)
 
-You are welcome to explore the source code and contribute to the project.
+Defines the public interface and compatibility contracts for mods.
 
-## Modifications and Forks
+Responsibilities:
+- Mod metadata and manifests.
+- API and ABI versioning.
+- Dependency and conflict definitions.
+- Mod lifecycle interfaces.
+- Stable interfaces for native Rust modules.
 
-You are allowed to create modifications, forks, and derivative projects based on the source code, subject to the MIT License.
+The API is designed to separate mod implementations from Foundation internals.
 
-Community developers are welcome to:
+### Mod SDK (`mod_sdk`)
 
-- Create independent versions of the game
-- Modify existing mechanics and systems
-- Add new gameplay features
-- Create custom tools and extensions
-- Distribute modified versions of the source code
+Provides tools and shared functionality for mod developers.
 
-Modified projects should clearly indicate that they are unofficial and identify the original Industrialize project.
+Its purpose is to simplify mod creation and ensure compatibility with the defined modding interfaces.
 
-## Attribution
+### Industrialize Base Mod
 
-When redistributing the source code or substantial portions of it, the original copyright notice and MIT License text must be preserved.
+Industrialize is the project's base mod.
 
-It is also appreciated if developers:
+It contains game-specific functionality and content that is not part of the Foundation runtime itself.
 
-- Credit Industrialize as the original source.
-- Include a link to the original repository.
-- Describe significant modifications.
-- Distinguish their work from official Industrialize releases.
+This separation allows the core runtime to remain independent of individual game mechanics.
 
-The additional attribution suggestions above are community guidelines, not additional conditions of the standard MIT License.
+## Modding System
 
-## Project Identity
+Industrialize uses a modular system with several types of mods.
 
-The Industrialize name, logo, and official project identity should not be used in a way that falsely implies endorsement, official affiliation, or authorship by the original development team.
+| Type | Description |
+|---|---|
+| Data | TOML configuration files and assets |
+| Script | Lua scripts and assets |
+| Native | Compiled Rust dynamic libraries |
+| Hybrid | Combination of Data, Script, and Native components |
 
-The MIT License applies to the source code and does not automatically grant rights to project branding.
+Each installed mod has its own directory and manifest.
+
+Example:
+
+```text
+modification/
+├── industrialize/
+│   ├── mod.toml
+│   ├── industrialize.dll
+│   ├── data/
+│   ├── scripts/
+│   └── assets/
+└── example_mod/
+    ├── mod.toml
+    └── assets/
+```
+
+The `mod.toml` manifest defines metadata, compatibility requirements, dependencies, and conflicts.
+
+Mods are discovered and validated by Foundation before their contents are loaded.
+
+Native mods use the ABI contract defined by `mod_api`. Native libraries execute within the application's process and must be treated as trusted code.
 
 ## Development
 
-Industrialize is currently under active development. Features, mechanics, and technical systems may change.
+### Requirements
 
-The project is built with:
+- Rust toolchain
+- Cargo
+- Git
 
-- **Rust**
-- **Bevy Engine**
+### Build
 
-The game is being developed with an emphasis on modular architecture, simulation systems, performance, and extensibility.
+Clone the repository:
 
-## Contributing
+```bash
+git clone https://github.com/Skipppppy/Industrialize.git
+cd Industrialize
+```
 
-Contributions, suggestions, and bug reports are welcome.
+Check the workspace:
 
-Before submitting major changes, consider opening an issue to discuss the proposed feature or modification.
+```bash
+cargo check --workspace
+```
 
-Contributors should:
+Run tests:
 
-- Keep changes relevant to the project.
-- Provide clear descriptions of their changes.
-- Avoid introducing unnecessary dependencies.
-- Test their changes before submitting pull requests.
+```bash
+cargo test --workspace
+```
 
-By submitting contributions, you agree that your contributions will be distributed under the project's applicable license, unless otherwise agreed.
+Build the project:
 
-## Third-Party Content
+```bash
+cargo build --release
+```
 
-Industrialize uses third-party libraries, tools, and potentially external assets.
+### Working with individual components
 
-Their respective licenses and terms remain applicable.
+Check a specific package:
 
-The MIT License covering Industrialize source code does not override the licenses of third-party software, music, textures, models, fonts, or other resources.
+```bash
+cargo check -p foundation
+cargo check -p sim
+cargo check -p mod_api
+```
 
-A separate third-party license list may be provided as the project grows.
+Run tests for a specific package:
+
+```bash
+cargo test -p sim
+cargo test -p mod_api
+```
+
+## Design Principles
+
+- **Modularity:** Keep runtime, simulation, and game-specific functionality separate.
+- **Extensibility:** Support different mod types through a common interface.
+- **Independence:** Keep simulation logic independent of Bevy.
+- **Compatibility:** Use explicit API and ABI versioning.
+- **Open source:** Keep the codebase available for inspection, modification, and reuse.
 
 ## License
 
-Industrialize source code is licensed under the **MIT License**.
+The project's source code is licensed under the MIT License.
 
-You are free to:
-
-- Use the code in personal and commercial projects.
-- Modify and adapt the source code.
-- Copy and redistribute the code.
-- Include the code in other projects.
-- Create derivative works.
-- Distribute modified versions.
-
-The only requirements under the standard MIT License are to include the original copyright notice and MIT License text in copies or substantial portions of the software.
-
-See the [LICENSE](LICENSE) file for the full license text.
-
-**Note:** This license applies to the source code. Game assets, music, textures, models, and other content may have separate licensing terms.
-
-## Disclaimer
-
-Industrialize is provided "AS IS", without warranty of any kind, express or implied, as described in the MIT License.
-
-The developers are not responsible for damages or issues resulting from the use or distribution of the software.
-
----
-
-**Industrialize Project**
+Third-party assets and dependencies may have their own licensing terms. Check their respective licenses before redistribution or modification.
