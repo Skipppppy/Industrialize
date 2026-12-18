@@ -31,6 +31,8 @@ pub struct mod_info {
     pub description: String,
     #[serde(rename = "type")]
     pub mod_type: mod_type,
+    #[serde(default)]
+    pub allow_multiple: bool,
 }
 
 pub fn _validate_mod_id(_id: &str) -> Result<(),String> {

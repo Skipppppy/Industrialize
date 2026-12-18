@@ -5,6 +5,7 @@ version = "0.0.1"
 author = "kmz"
 description = "Base modification(game)"
 type = "hybrid"
+allow_multiple = true
 
 [compatibility]
 foundation = ">=0.0.1,<0.0.2"

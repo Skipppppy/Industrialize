@@ -1,5 +1,21 @@
 use std::path::{Path,PathBuf};
 use mod_api::metadata::mod_metadata;
+use std::collections::{HashMap,HashSet};
+
+pub struct discovered_mod {
+    pub path: PathBuf,
+    pub metadata: mod_metadata,
+}
+
+pub struct mod_discovery_error {
+    pub path: PathBuf,
+    pub message: String,
+}
+
+pub struct mod_discovery_report {
+    pub mods: Vec<discovered_mod>,
+    pub errors: Vec<mod_discovery_error>,
+}
 
 pub fn discover_mod_directories(_mods_path: &Path) -> Result<Vec<PathBuf>,std::io::Error> {
     let mut _mod_directories = Vec::new();
@@ -25,4 +41,62 @@ pub fn load_mod_metadata(_mod_path: &Path) -> Result<mod_metadata, Box<dyn std::
     })?;
 
     Ok(_metadata)
+}
+
+pub fn discover_mods(_mods_path: &Path) -> Result<mod_discovery_report,std::io::Error> {
+    let _directories = discover_mod_directories(_mods_path)?;
+    let mut _report = mod_discovery_report {
+        mods: Vec::new(),
+        errors: Vec::new(),
+    };
+
+    for _path in _directories {
+        match load_mod_metadata(&_path) {
+            Ok(_metadata) => {
+                _report.mods.push(discovered_mod {
+                    path: _path,
+                    metadata: _metadata,
+                });
+            }
+            Err(_error) => {
+                _report.errors.push(mod_discovery_error {
+                    path: _path,
+                    message: _error.to_string(),
+                });
+            }
+        }
+    }
+
+    let mut _id_counts = HashMap::new();
+
+for _mod in &_report.mods {
+    *_id_counts.entry(_mod.metadata.mod_info.id.clone()).or_insert(0usize) += 1;
+}
+
+let mut _duplicate_ids = HashSet::new();
+
+for (_id,_count) in &_id_counts {
+    if *_count > 1 {
+        _duplicate_ids.insert(_id.clone());
+    }
+}
+
+let mut _valid_mods = Vec::new();
+
+    for _mod in _report.mods.drain(..) {
+        let _id = _mod.metadata.mod_info.id.clone();
+
+        if _duplicate_ids.contains(&_id) {
+            _report.errors.push(mod_discovery_error {
+                path: _mod.path,
+                message: format!("duplicate mod id: {}",_id),
+            });
+        } else {
+            _valid_mods.push(_mod);
+        }
+    }
+
+    _report.mods = _valid_mods;
+
+    Ok(_report)
 }
