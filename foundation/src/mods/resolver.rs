@@ -1,11 +1,11 @@
 use std::collections::{HashMap,VecDeque};
-use mod_api::version::version;
 use semver::{Version,VersionReq};
 use crate::mods::discovery::discovered_mod;
 
 #[allow(non_camel_case_types)]
 
 pub enum mod_resolution_error_type {
+    invalid_installed_version,
     missing_dependency,
     duplicate_mod_id,
     incompatible_version,
@@ -57,59 +57,87 @@ fn validate_dependencies(
     for _mod in _mods {
         let _mod_id = &_mod.metadata.mod_info.id;
 
-        for _dependency in &_mod.metadata.dependencies {
-            let Some(_indices) = _table.get(&_dependency.id) else {
-                _errors.push(mod_resolution_error {
-                    mod_id: _mod_id.clone(),
-                    dependency_id: Some(_dependency.id.clone()),
-                    error_type: mod_resolution_error_type::missing_dependency,
-                    message: format!(
-                        "missing dependency: {}",
-                        _dependency.id
-                    ),
-                });
-
-                continue;
-            };
-
-            if _indices.len() > 1 {
-                continue;
-            }
-
-            let _dependency_mod = &_mods[_indices[0]];
-
-            let _installed_version = Version::parse(
-                &_dependency_mod.metadata.mod_info.version.to_string()
-            );
-
-            let _required_version = VersionReq::parse(&_dependency.version);
-
-            match (_installed_version,_required_version) {
-                (Ok(_installed),Ok(_required)) => {
-                    if !_required.matches(&_installed) {
+        for (_dependencies,_optional) in [
+            (&_mod.metadata.dependencies,false),
+            (&_mod.metadata.optional_dependencies,true),
+        ] {
+            for _dependency in _dependencies {
+                let _required_version = match VersionReq::parse(&_dependency.version) {
+                    Ok(_version) => _version,
+                    Err(_) => {
                         _errors.push(mod_resolution_error {
                             mod_id: _mod_id.clone(),
                             dependency_id: Some(_dependency.id.clone()),
-                            error_type: mod_resolution_error_type::incompatible_version,
+                            error_type: mod_resolution_error_type::invalid_version_requirement,
                             message: format!(
-                                "incompatible dependency version: {}",
+                                "invalid version requirement: {}",
+                                _dependency.version
+                            ),
+                        });
+                        continue;
+                    }
+                };
+
+                let Some(_indices) = _table.get(&_dependency.id) else {
+                    if !_optional {
+                        _errors.push(mod_resolution_error {
+                            mod_id: _mod_id.clone(),
+                            dependency_id: Some(_dependency.id.clone()),
+                            error_type: mod_resolution_error_type::missing_dependency,
+                            message: format!(
+                                "missing dependency: {}",
                                 _dependency.id
                             ),
                         });
                     }
-                }
-                (_,Err(_)) => {
+
+                    continue;
+                };
+
+                if _indices.len() > 1 {
                     _errors.push(mod_resolution_error {
                         mod_id: _mod_id.clone(),
                         dependency_id: Some(_dependency.id.clone()),
-                        error_type: mod_resolution_error_type::invalid_version_requirement,
+                        error_type: mod_resolution_error_type::duplicate_mod_id,
                         message: format!(
-                            "invalid version requirement: {}",
-                            _dependency.version
+                            "ambiguous dependency: {}",
+                            _dependency.id
+                        ),
+                    });
+                    continue;
+                }
+
+                let _dependency_mod = &_mods[_indices[0]];
+
+                let _installed_version = match Version::parse(
+                    &_dependency_mod.metadata.mod_info.version.to_string()
+                ) {
+                    Ok(_version) => _version,
+                    Err(_) => {
+                        _errors.push(mod_resolution_error {
+                            mod_id: _mod_id.clone(),
+                            dependency_id: Some(_dependency.id.clone()),
+                            error_type: mod_resolution_error_type::invalid_installed_version,
+                            message: format!(
+                                "invalid installed version: {}",
+                                _dependency.id
+                            ),
+                        });
+                        continue;
+                    }
+                };
+
+                if !_required_version.matches(&_installed_version) {
+                    _errors.push(mod_resolution_error {
+                        mod_id: _mod_id.clone(),
+                        dependency_id: Some(_dependency.id.clone()),
+                        error_type: mod_resolution_error_type::incompatible_version,
+                        message: format!(
+                            "incompatible dependency version: {}",
+                            _dependency.id
                         ),
                     });
                 }
-                (Err(_),_) => {}
             }
         }
     }
@@ -132,9 +160,38 @@ pub fn resolve_mods(_mods: &[discovered_mod]) -> mod_resolution_report {
 
     _errors.extend(validate_dependencies(_mods,&_table));
 
-    mod_resolution_report {
-        load_order: Vec::new(),
-        errors: _errors,
+    if !_errors.is_empty() {
+        return mod_resolution_report {
+            load_order: Vec::new(),
+            errors: _errors,
+        };
+    }
+
+    let (_indegree,_dependents) = build_dependency_graph(_mods,&_table);
+
+    match sort_mods(_indegree,_dependents) {
+        Ok(_load_order) => mod_resolution_report {
+            load_order: _load_order,
+            errors: Vec::new(),
+        },
+        Err(_cyclic_mods) => {
+            for _index in _cyclic_mods {
+                _errors.push(mod_resolution_error {
+                    mod_id: _mods[_index].metadata.mod_info.id.clone(),
+                    dependency_id: None,
+                    error_type: mod_resolution_error_type::cyclic_dependency,
+                    message: format!(
+                        "cyclic or blocked dependency: {}",
+                        _mods[_index].metadata.mod_info.id
+                    ),
+                });
+            }
+
+            mod_resolution_report {
+                load_order: Vec::new(),
+                errors: _errors,
+            }
+        }
     }
 }
 
