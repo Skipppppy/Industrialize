@@ -4,3 +4,4 @@ pub mod runtime;
 pub mod loaded;
 pub mod instance;
 pub mod registry;
+pub mod loader;
