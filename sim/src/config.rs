@@ -5,9 +5,9 @@ pub struct GameConfig {
 }
 #[derive(Serialize, Deserialize, Clone)]
 pub struct GraphicsConfig {
-    pub width : u32,
-    pub height : u32,
-    pub fullscreen : bool,
+    pub width: u32,
+    pub height: u32,
+    pub fullscreen: bool,
     pub fps_limit: usize,
     pub brightness: u8,
     pub antialiasing: usize,
@@ -46,7 +46,10 @@ pub fn load_config(_path: &std::path::Path) -> Result<GameConfig, Box<dyn std::e
     Ok(_config)
 }
 
-pub fn save_config(_path: &std::path::Path, _config: &GameConfig) -> Result<(), Box<dyn std::error::Error>> {
+pub fn save_config(
+    _path: &std::path::Path,
+    _config: &GameConfig,
+) -> Result<(), Box<dyn std::error::Error>> {
     let _contents = toml::to_string_pretty(_config)?;
     if let Some(_parent) = _path.parent() {
         std::fs::create_dir_all(_parent)?;
@@ -54,4 +57,3 @@ pub fn save_config(_path: &std::path::Path, _config: &GameConfig) -> Result<(), 
     std::fs::write(_path, _contents)?;
     Ok(())
 }
-

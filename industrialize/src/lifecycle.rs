@@ -1,14 +1,14 @@
-use mod_api::lifecycle::{mod_context,mod_error,mod_result,mod_functions,mod_module_ref,mod_module};
 use abi_stable::prefix_type::PrefixTypeTrait;
+use mod_api::lifecycle::{
+    mod_context, mod_error, mod_functions, mod_module, mod_module_ref, mod_result,
+};
 
 pub extern "C" fn _initialize(_context: mod_context) -> mod_result {
     if !_context.is_compatible() {
-        return mod_api::lifecycle::mod_result::RErr(
-            mod_api::lifecycle::mod_error::new(
-                mod_api::lifecycle::_mod_error_invalid_context,
-                "Incompatible API or ABI version"
-            )
-        );
+        return mod_api::lifecycle::mod_result::RErr(mod_api::lifecycle::mod_error::new(
+            mod_api::lifecycle::_mod_error_invalid_context,
+            "Incompatible API or ABI version",
+        ));
     }
     mod_api::lifecycle::mod_result::ROk(())
 }

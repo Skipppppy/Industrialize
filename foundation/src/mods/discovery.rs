@@ -1,6 +1,6 @@
-use std::path::{Path,PathBuf};
 use mod_api::metadata::mod_metadata;
-use std::collections::{HashMap,HashSet};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 pub struct discovered_mod {
     pub path: PathBuf,
@@ -17,7 +17,7 @@ pub struct mod_discovery_report {
     pub errors: Vec<mod_discovery_error>,
 }
 
-pub fn discover_mod_directories(_mods_path: &Path) -> Result<Vec<PathBuf>,std::io::Error> {
+pub fn discover_mod_directories(_mods_path: &Path) -> Result<Vec<PathBuf>, std::io::Error> {
     let mut _mod_directories = Vec::new();
 
     for _entry in std::fs::read_dir(_mods_path)? {
@@ -36,14 +36,14 @@ pub fn load_mod_metadata(_mod_path: &Path) -> Result<mod_metadata, Box<dyn std::
     let _metadata_content = std::fs::read_to_string(_metadata_path)?;
     let _metadata: mod_metadata = toml::from_str(&_metadata_content)?;
 
-    _metadata.validate().map_err(|_error| {
-        std::io::Error::new(std::io::ErrorKind::InvalidData,_error)
-    })?;
+    _metadata
+        .validate()
+        .map_err(|_error| std::io::Error::new(std::io::ErrorKind::InvalidData, _error))?;
 
     Ok(_metadata)
 }
 
-pub fn discover_mods(_mods_path: &Path) -> Result<mod_discovery_report,std::io::Error> {
+pub fn discover_mods(_mods_path: &Path) -> Result<mod_discovery_report, std::io::Error> {
     let _directories = discover_mod_directories(_mods_path)?;
     let mut _report = mod_discovery_report {
         mods: Vec::new(),
@@ -69,19 +69,21 @@ pub fn discover_mods(_mods_path: &Path) -> Result<mod_discovery_report,std::io::
 
     let mut _id_counts = HashMap::new();
 
-for _mod in &_report.mods {
-    *_id_counts.entry(_mod.metadata.mod_info.id.clone()).or_insert(0usize) += 1;
-}
-
-let mut _duplicate_ids = HashSet::new();
-
-for (_id,_count) in &_id_counts {
-    if *_count > 1 {
-        _duplicate_ids.insert(_id.clone());
+    for _mod in &_report.mods {
+        *_id_counts
+            .entry(_mod.metadata.mod_info.id.clone())
+            .or_insert(0usize) += 1;
     }
-}
 
-let mut _valid_mods = Vec::new();
+    let mut _duplicate_ids = HashSet::new();
+
+    for (_id, _count) in &_id_counts {
+        if *_count > 1 {
+            _duplicate_ids.insert(_id.clone());
+        }
+    }
+
+    let mut _valid_mods = Vec::new();
 
     for _mod in _report.mods.drain(..) {
         let _id = _mod.metadata.mod_info.id.clone();
@@ -89,7 +91,7 @@ let mut _valid_mods = Vec::new();
         if _duplicate_ids.contains(&_id) {
             _report.errors.push(mod_discovery_error {
                 path: _mod.path,
-                message: format!("duplicate mod id: {}",_id),
+                message: format!("duplicate mod id: {}", _id),
             });
         } else {
             _valid_mods.push(_mod);

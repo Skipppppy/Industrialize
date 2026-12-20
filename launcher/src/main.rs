@@ -1,4 +1,3 @@
-
 #![allow(non_camel_case_types)]
 #![allow(non_upper_case_globals)]
 
@@ -192,11 +191,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     if matches!(&_menu_state, MenuState::Settings)
                                         && matches!(&_settings_state, SettingsState::Edit)
                                     {
-                                        _change_setting(
-                                            &mut _config.graphics,
-                                            _selected_option,
-                                            1,
-                                        );
+                                        _change_setting(&mut _config.graphics, _selected_option, 1);
 
                                         if let Err(_error) =
                                             sim::config::save_config(&_config_path, &_config)
@@ -249,22 +244,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             terminal.draw(|frame| match &_menu_state {
                 MenuState::Main => {
-                    _draw_main_menu(
-                        frame,
-                        &_block,
-                        &_output,
-                        &_input,
-                        _scroll,
-                        _cursor_visible,
-                    );
+                    _draw_main_menu(frame, &_block, &_output, &_input, _scroll, _cursor_visible);
                 }
                 MenuState::Settings => {
-                    _draw_settings_menu(
-                        frame,
-                        &_block,
-                        &_config.graphics,
-                        _selected_option,
-                    );
+                    _draw_settings_menu(frame, &_block, &_config.graphics, _selected_option);
                 }
             })?;
         }

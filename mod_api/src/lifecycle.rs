@@ -1,7 +1,7 @@
 #![allow(non_camel_case_types)]
 use abi_stable::{
     StableAbi,
-    std_types::{RResult,RString},
+    std_types::{RResult, RString},
 };
 
 pub const _mod_error_initialization: u32 = 1;
@@ -11,14 +11,14 @@ pub const _mod_error_invalid_context: u32 = 4;
 pub const _mod_error_internal: u32 = 5;
 
 #[repr(C)]
-#[derive(StableAbi,Clone,Debug)]
+#[derive(StableAbi, Clone, Debug)]
 pub struct mod_error {
     pub code: u32,
     pub message: RString,
 }
 
 impl mod_error {
-    pub fn new(_code: u32,_message: &str) -> Self {
+    pub fn new(_code: u32, _message: &str) -> Self {
         Self {
             code: _code,
             message: RString::from(_message),
@@ -26,10 +26,10 @@ impl mod_error {
     }
 }
 
-pub type mod_result = RResult<(),mod_error>;
+pub type mod_result = RResult<(), mod_error>;
 
 #[repr(C)]
-#[derive(StableAbi,Clone,Copy)]
+#[derive(StableAbi, Clone, Copy)]
 pub struct mod_context {
     pub api_major: u16,
     pub api_minor: u16,
@@ -39,13 +39,12 @@ pub struct mod_context {
 
 impl mod_context {
     pub fn is_compatible(&self) -> bool {
-        self.api_major == crate::_mod_api_major &&
-        self.abi_major == crate::_mod_abi_major
+        self.api_major == crate::_mod_api_major && self.abi_major == crate::_mod_abi_major
     }
 }
 
 #[repr(C)]
-#[derive(StableAbi,Clone,Copy)]
+#[derive(StableAbi, Clone, Copy)]
 pub struct mod_functions {
     pub initialize: extern "C" fn(mod_context) -> mod_result,
     pub register: extern "C" fn(mod_context) -> mod_result,
@@ -69,7 +68,7 @@ pub struct mod_module {
 }
 
 impl RootModule for mod_module_ref {
-    abi_stable::declare_root_module_statics!{mod_module_ref}
+    abi_stable::declare_root_module_statics! {mod_module_ref}
 
     const BASE_NAME: &'static str = "industrialize_mod";
     const NAME: &'static str = "industrialize_mod";

@@ -1,0 +1,145 @@
+use abi_stable::library::RootModule;
+use mod_api::lifecycle::{mod_context, mod_error, mod_module_ref};
+use std::path::{Component, Path, PathBuf};
+
+#[allow(non_camel_case_types)]
+pub struct native_mod {
+    pub module: mod_module_ref,
+    pub context: mod_context,
+    pub initialized: bool,
+    pub registered: bool,
+}
+
+#[allow(non_camel_case_types)]
+#[derive(Debug)]
+pub enum native_mod_error {
+    library_load_failed(String),
+    incompatible_api,
+    incompatible_abi,
+    initialization_failed(mod_error),
+    registration_failed(mod_error),
+    shutdown_failed(mod_error),
+    invalid_library_path(String),
+    library_path_resolution_failed(String),
+    library_path_outside_mod,
+}
+
+pub fn load_native_mod(_mod_path: &Path, _library: &str) -> Result<native_mod, native_mod_error> {
+    let _path = resolve_native_library_path(_mod_path, _library)?;
+    let _module = mod_module_ref::load_from_file(&_path)
+        .map_err(|_error| native_mod_error::library_load_failed(format!("{:?}", _error)))?;
+
+    if _module.api_major() != mod_api::_mod_api_major {
+        return Err(native_mod_error::incompatible_api);
+    }
+
+    if _module.abi_major() != mod_api::_mod_abi_major {
+        return Err(native_mod_error::incompatible_abi);
+    }
+
+    let _context = mod_context {
+        api_major: mod_api::_mod_api_major,
+        api_minor: mod_api::_mod_api_minor,
+        abi_major: mod_api::_mod_abi_major,
+        abi_minor: mod_api::_mod_abi_minor,
+    };
+
+    Ok(native_mod {
+        module: _module,
+        context: _context,
+        initialized: false,
+        registered: false,
+    })
+}
+
+impl native_mod {
+    pub fn initialize(&mut self) -> Result<(), native_mod_error> {
+        let _functions = self.module.functions();
+
+        match (_functions.initialize)(self.context) {
+            abi_stable::std_types::RResult::ROk(()) => {
+                self.initialized = true;
+                Ok(())
+            }
+            abi_stable::std_types::RResult::RErr(_error) => {
+                Err(native_mod_error::initialization_failed(_error))
+            }
+        }
+    }
+
+    pub fn register(&mut self) -> Result<(), native_mod_error> {
+        if !self.initialized {
+            return Err(native_mod_error::registration_failed(mod_error::new(
+                mod_api::lifecycle::_mod_error_invalid_context,
+                "mod is not initialized",
+            )));
+        }
+
+        let _functions = self.module.functions();
+
+        match (_functions.register)(self.context) {
+            abi_stable::std_types::RResult::ROk(()) => {
+                self.registered = true;
+                Ok(())
+            }
+            abi_stable::std_types::RResult::RErr(_error) => {
+                Err(native_mod_error::registration_failed(_error))
+            }
+        }
+    }
+
+    pub fn shutdown(&mut self) -> Result<(), native_mod_error> {
+        if !self.initialized {
+            return Ok(());
+        }
+
+        let _functions = self.module.functions();
+
+        match (_functions.shutdown)(self.context) {
+            abi_stable::std_types::RResult::ROk(()) => {
+                self.initialized = false;
+                self.registered = false;
+                Ok(())
+            }
+            abi_stable::std_types::RResult::RErr(_error) => {
+                Err(native_mod_error::shutdown_failed(_error))
+            }
+        }
+    }
+}
+
+pub fn resolve_native_library_path(
+    _mod_path: &Path,
+    _library: &str,
+) -> Result<PathBuf, native_mod_error> {
+    let _library_path = Path::new(_library);
+
+    if _library_path.as_os_str().is_empty()
+        || _library_path
+            .components()
+            .any(|_component| !matches!(_component, Component::Normal(_)))
+    {
+        return Err(native_mod_error::invalid_library_path(_library.to_string()));
+    }
+
+    let _mod_root = _mod_path
+        .canonicalize()
+        .map_err(|_error| native_mod_error::library_path_resolution_failed(_error.to_string()))?;
+
+    let _resolved_path = _mod_root
+        .join(_library_path)
+        .canonicalize()
+        .map_err(|_error| native_mod_error::library_path_resolution_failed(_error.to_string()))?;
+
+    if !_resolved_path.starts_with(&_mod_root) {
+        return Err(native_mod_error::library_path_outside_mod);
+    }
+
+    if !_resolved_path.is_file() {
+        return Err(native_mod_error::library_path_resolution_failed(
+            "native library is not a file".to_string(),
+        ));
+    }
+
+    Ok(_resolved_path)
+}

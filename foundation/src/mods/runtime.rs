@@ -1,5 +1,5 @@
 #[allow(non_camel_case_types)]
-#[derive(Clone,Copy,Debug,PartialEq,Eq,Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct mod_runtime_id(pub u64);
 
 pub struct mod_runtime_id_allocator {
@@ -8,9 +8,7 @@ pub struct mod_runtime_id_allocator {
 
 impl mod_runtime_id_allocator {
     pub fn new() -> Self {
-        Self {
-            _next_id: 1,
-        }
+        Self { _next_id: 1 }
     }
 
     pub fn allocate(&mut self) -> Option<mod_runtime_id> {

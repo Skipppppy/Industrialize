@@ -1,4 +1,3 @@
-
 use crate::MenuState;
 use serde::Deserialize;
 use std::process::{Child, Command as ProcessCommand, Stdio};
@@ -59,13 +58,7 @@ pub fn _enter_key(
 
     let _command = _command_parse(_value);
 
-    let _should_exit = _command_execute(
-        _command,
-        _output,
-        _value,
-        _menu_state,
-        _game_process,
-    );
+    let _should_exit = _command_execute(_command, _output, _value, _menu_state, _game_process);
 
     _value.clear();
     *_scroll = i32::MAX;
