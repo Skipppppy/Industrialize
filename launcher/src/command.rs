@@ -1,6 +1,7 @@
 use crate::MenuState;
+use foundation::mods::loader::mod_loading_error;
+use foundation::runtime::foundation_runtime;
 use serde::Deserialize;
-use std::process::{Child, Command as ProcessCommand, Stdio};
 
 pub enum Command {
     Exit,
@@ -48,7 +49,7 @@ pub fn _enter_key(
     _output: &mut Vec<String>,
     _scroll: &mut i32,
     _menu_state: &mut MenuState,
-    _game_process: &mut Option<Child>,
+    _foundation_runtime: &mut Option<foundation_runtime>,
 ) -> bool {
     _output.push(format!("> {}", _value));
 
@@ -58,7 +59,8 @@ pub fn _enter_key(
 
     let _command = _command_parse(_value);
 
-    let _should_exit = _command_execute(_command, _output, _value, _menu_state, _game_process);
+    let _should_exit =
+        _command_execute(_command, _output, _value, _menu_state, _foundation_runtime);
 
     _value.clear();
     *_scroll = i32::MAX;
@@ -91,7 +93,7 @@ pub fn _command_execute(
     _output: &mut Vec<String>,
     _value: &str,
     _menu_state: &mut MenuState,
-    _game_process: &mut Option<Child>,
+    _foundation_runtime: &mut Option<foundation_runtime>,
 ) -> bool {
     match _command {
         Some((Command::Exit, _)) => true,
@@ -126,18 +128,25 @@ pub fn _command_execute(
             _output.push("├ continue - continue to the next step".to_string());
             _output.push("├ settings - open the settings menu".to_string());
             _output.push("├ info - display information about the application".to_string());
+            _output.push("├ launch - start the game".to_string());
             _output.push("├ stop - stop the running game".to_string());
-            _output.push("├ status - check the status of the game".to_string());
-            _output.push("└ launch - start the game".to_string());
+            _output.push("└ status - check the game status".to_string());
             false
         }
-        Some((Command::Launch, _arguments)) => {
-            if _game_process.is_some() {
-                _output.push("game is already running".to_string());
+        Some((Command::Launch, _)) => {
+            if let Some(_runtime) = _foundation_runtime.as_ref() {
+                if _runtime.is_shutdown() {
+                    _output.push(
+                        "game session has ended; restart launcher to launch again".to_string(),
+                    );
+                } else {
+                    _output.push("game is already initialized".to_string());
+                }
+
                 return false;
             }
 
-            let _directory = match std::env::current_exe()
+            let _executable_dir = match std::env::current_exe()
                 .ok()
                 .and_then(|_path| _path.parent().map(|_parent| _parent.to_path_buf()))
             {
@@ -148,50 +157,88 @@ pub fn _command_execute(
                 }
             };
 
-            let _game_path = _directory.join("game.exe");
+            let _installed_path = _executable_dir.join("modification");
 
-            if !_game_path.is_file() {
-                _output.push("game.exe not found. Game is not installed.".to_string());
+            let _mods_path = if _installed_path.is_dir() {
+                _installed_path
+            } else if cfg!(debug_assertions) {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .parent()
+                    .unwrap()
+                    .join("modification")
+            } else {
+                _installed_path
+            };
+
+            if !_mods_path.is_dir() {
+                _output.push(format!(
+                    "modification directory not found: {}",
+                    _mods_path.display()
+                ));
                 return false;
             }
 
-            let mut _process = ProcessCommand::new(_game_path);
-            _process.current_dir(&_directory);
+            match foundation_runtime::initialize(&_mods_path) {
+                Ok(mut _runtime) => match _runtime.run() {
+                    Ok(()) => {
+                        *_foundation_runtime = Some(_runtime);
+                        _output.push("game started".to_string());
+                    }
+                    Err(_error) => {
+                        let _errors = _runtime.shutdown();
+                        _output.push(format!("game launch failed: {}", _error));
 
-            for _argument in _arguments {
-                _process.arg(_argument);
-            }
-
-            _process.stdout(Stdio::null());
-            _process.stderr(Stdio::null());
-
-            match _process.spawn() {
-                Ok(_child) => {
-                    *_game_process = Some(_child);
-                    _output.push("game started".to_string());
-                }
+                        for (_runtime_id, _shutdown_error) in _errors {
+                            _output.push(format!(
+                                "mod {:?} shutdown failed: {:?}",
+                                _runtime_id, _shutdown_error
+                            ));
+                        }
+                    }
+                },
                 Err(_error) => {
-                    _output.push(format!("game launch failed: {}", _error));
+                    let _message = match _error {
+                        mod_loading_error::base_mod_missing => {
+                            "Base Mod industrialize not found".to_string()
+                        }
+                        mod_loading_error::resolution_failed(_errors) => {
+                            format!("mod resolution failed: {} error(s)", _errors.len())
+                        }
+                        mod_loading_error::instance_creation_failed(_) => {
+                            "mod instance creation failed".to_string()
+                        }
+                        mod_loading_error::registration_failed(_) => {
+                            "mod registration failed".to_string()
+                        }
+                        mod_loading_error::discovery_failed(_error) => {
+                            format!("mod discovery failed: {}", _error)
+                        }
+                        mod_loading_error::native_failed(_error) => {
+                            format!("native mod loading failed: {:?}", _error)
+                        }
+                    };
+
+                    _output.push(_message);
                 }
             }
 
             false
         }
         Some((Command::Stop, _)) => {
-            if let Some(_child) = _game_process {
-                match _child.kill() {
-                    Ok(_) => match _child.wait() {
-                        Ok(_) => {
-                            _output.push("game stopped".to_string());
-                            *_game_process = None;
-                        }
-                        Err(_error) => {
-                            _output.push(format!("failed to wait for game: {}", _error));
-                        }
-                    },
-                    Err(_error) => {
-                        _output.push(format!("failed to stop game: {}", _error));
+            if let Some(_runtime) = _foundation_runtime.as_mut() {
+                if _runtime.is_shutdown() {
+                    _output.push("game is already stopped".to_string());
+                } else {
+                    let _errors = _runtime.shutdown();
+
+                    for (_runtime_id, _error) in _errors {
+                        _output.push(format!(
+                            "mod {:?} shutdown failed: {:?}",
+                            _runtime_id, _error
+                        ));
                     }
+
+                    _output.push("game stopped".to_string());
                 }
             } else {
                 _output.push("no game is currently running".to_string());
@@ -200,28 +247,26 @@ pub fn _command_execute(
             false
         }
         Some((Command::Status, _)) => {
-            if let Some(_child) = _game_process {
-                match _child.try_wait() {
-                    Ok(Some(_status)) => {
-                        _output.push(format!("game exited with status: {}", _status));
-                        *_game_process = None;
-                    }
-                    Ok(None) => {
-                        _output.push("game is currently running".to_string());
-                    }
-                    Err(_error) => {
-                        _output.push(format!("failed to check game status: {}", _error));
-                    }
+            match _foundation_runtime.as_ref() {
+                Some(_runtime) if _runtime.is_running() => {
+                    _output.push("game is currently running".to_string());
                 }
-            } else {
-                _output.push("no game is currently running".to_string());
+                Some(_runtime) if _runtime.is_shutdown() => {
+                    _output.push("game is stopped".to_string());
+                }
+                Some(_) => {
+                    _output.push("game window has closed".to_string());
+                }
+                None => {
+                    _output.push("no game is currently running".to_string());
+                }
             }
 
             false
         }
         None => {
             _output.push(format!(
-                "Unknown command: \"{}\". Type \"help\" for a list of commands.",
+                "unknown command: \"{}\". Type \"help\" for a list of commands.",
                 _value
             ));
             false

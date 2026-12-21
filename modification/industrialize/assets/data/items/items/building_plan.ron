@@ -1,0 +1,21 @@
+(
+    id:(
+        parent:3,
+        sub:1,
+    ),
+    name:"building_plane",
+    description:"most usseeles item",
+    has_quantity:false,
+    max_quantity:1,
+    has_durability:false,
+    max_durability:0.0,
+    tags:{
+        "item_type":String("building_plan"),
+        "can_build":Bool(true),
+        "build_category":String("basic"),
+    },
+    model:Some("models/items/building_plan.glb"),
+    icon:Some("textures/items/building_plan.png"),
+    model_scale:1.0,
+    fallback_hitbox_radius:0.3,
+)

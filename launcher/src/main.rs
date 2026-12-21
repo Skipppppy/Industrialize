@@ -8,7 +8,7 @@ use crate::settings::{
     _settings_columns,
 };
 use crossterm::event;
-use std::process::Child;
+use foundation::runtime::foundation_runtime;
 use std::time::{Duration, Instant};
 
 mod command;
@@ -45,7 +45,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut _scroll: i32 = 0;
     let mut _settings_state = SettingsState::View;
     let mut _selected_option: usize = 0;
-    let mut _game_process: Option<Child> = None;
+    let mut _foundation_runtime: Option<foundation_runtime> = None;
 
     crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
 
@@ -55,26 +55,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _block = ratatui::widgets::Block::bordered();
 
         loop {
-            let _process_status = match _game_process.as_mut() {
-                Some(_child) => match _child.try_wait() {
-                    Ok(Some(_status)) => Some(Ok(_status)),
-                    Ok(None) => None,
-                    Err(_error) => Some(Err(_error.to_string())),
-                },
-                None => None,
-            };
+            if let Some(_runtime) = _foundation_runtime.as_mut() {
+                if _runtime.has_finished() && !_runtime.is_shutdown() {
+                    let _errors = _runtime.shutdown();
 
-            if let Some(_status) = _process_status {
-                _game_process = None;
+                    _output.push("game window closed".to_string());
 
-                match _status {
-                    Ok(_) => _output.push("game stopped".to_string()),
-                    Err(_error) => {
-                        _output.push(format!("game process error: {}", _error));
+                    for (_runtime_id, _error) in _errors {
+                        _output.push(format!(
+                            "mod {:?} shutdown failed: {:?}",
+                            _runtime_id, _error
+                        ));
                     }
                 }
             }
-
             if event::poll(Duration::from_millis(16))? {
                 match event::read()? {
                     event::Event::Key(_key) => {
@@ -131,7 +125,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             &mut _output,
                                             &mut _scroll,
                                             &mut _menu_state,
-                                            &mut _game_process,
+                                            &mut _foundation_runtime,
                                         ) {
                                             break Ok(());
                                         }
@@ -254,6 +248,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     crossterm::execute!(std::io::stdout(), event::DisableMouseCapture)?;
+
+    if let Some(mut _runtime) = _foundation_runtime.take() {
+        let _errors = _runtime.shutdown();
+
+        for (_runtime_id, _error) in _errors {
+            eprintln!("mod {:?} shutdown failed: {:?}", _runtime_id, _error);
+        }
+    }
 
     _result?;
 

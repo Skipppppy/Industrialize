@@ -1,10 +1,10 @@
 use crate::mods::discovery::discovered_mod;
 use crate::mods::discovery::{discover_mods, mod_discovery_error};
 use crate::mods::instance::{mod_instance_error, mod_instance_factory};
+use crate::mods::native::{load_native_mod, native_mod_error};
 use crate::mods::registry::{mod_registry, mod_registry_error};
 use crate::mods::resolver::{mod_resolution_error, resolve_mods};
 use std::path::Path;
-use crate::mods::native::{load_native_mod,native_mod_error};
 
 #[allow(non_camel_case_types)]
 pub enum mod_loading_error {
@@ -44,16 +44,15 @@ pub fn load_mods(_mods: &[discovered_mod]) -> Result<mod_registry, mod_loading_e
         .map_err(mod_loading_error::instance_creation_failed)?;
 
         if let Some(_native_metadata) = &_loaded_mod.metadata.native {
-            let mut _native = load_native_mod(
-                &_loaded_mod.path,
-                &_native_metadata.library,
-            )
-            .map_err(mod_loading_error::native_failed)?;
-
-            _native.initialize()
+            let mut _native = load_native_mod(&_loaded_mod.path, &_native_metadata.library)
                 .map_err(mod_loading_error::native_failed)?;
 
-            _native.register()
+            _native
+                .initialize()
+                .map_err(mod_loading_error::native_failed)?;
+
+            _native
+                .register()
                 .map_err(mod_loading_error::native_failed)?;
 
             _loaded_mod.native = Some(_native);

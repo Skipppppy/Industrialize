@@ -1,4 +1,5 @@
 use crate::mods::loaded::loaded_mod;
+use crate::mods::native::native_mod_error;
 use crate::mods::runtime::mod_runtime_id;
 use std::collections::HashMap;
 
@@ -12,6 +13,7 @@ pub enum mod_registry_error {
 pub struct mod_registry {
     _mods: HashMap<mod_runtime_id, loaded_mod>,
     _namespaces: HashMap<String, mod_runtime_id>,
+    _load_order: Vec<mod_runtime_id>,
 }
 
 impl mod_registry {
@@ -19,6 +21,7 @@ impl mod_registry {
         Self {
             _mods: HashMap::new(),
             _namespaces: HashMap::new(),
+            _load_order: Vec::new(),
         }
     }
 
@@ -31,10 +34,13 @@ impl mod_registry {
             return Err(mod_registry_error::duplicate_command_namespace);
         }
 
-        self._namespaces
-            .insert(_mod.command_namespace.clone(), _mod.runtime_id);
+        let _runtime_id = _mod.runtime_id;
 
-        self._mods.insert(_mod.runtime_id, _mod);
+        self._namespaces
+            .insert(_mod.command_namespace.clone(), _runtime_id);
+
+        self._mods.insert(_runtime_id, _mod);
+        self._load_order.push(_runtime_id);
 
         Ok(())
     }
@@ -43,6 +49,7 @@ impl mod_registry {
         let _mod = self._mods.remove(&_id)?;
 
         self._namespaces.remove(&_mod.command_namespace);
+        self._load_order.retain(|_runtime_id| *_runtime_id != _id);
 
         Some(_mod)
     }
@@ -73,5 +80,26 @@ impl mod_registry {
 
     pub fn get_mut(&mut self, _id: mod_runtime_id) -> Option<&mut loaded_mod> {
         self._mods.get_mut(&_id)
+    }
+
+    pub fn shutdown_order(&self) -> Vec<mod_runtime_id> {
+        self._load_order.iter().rev().copied().collect()
+    }
+
+    pub fn shutdown_all(&mut self) -> Vec<(mod_runtime_id, native_mod_error)> {
+        let _shutdown_order = self.shutdown_order();
+        let mut _errors = Vec::new();
+
+        for _runtime_id in _shutdown_order {
+            if let Some(_mod) = self._mods.get_mut(&_runtime_id) {
+                if let Some(_native) = _mod.native.as_mut() {
+                    if let Err(_error) = _native.shutdown() {
+                        _errors.push((_runtime_id, _error));
+                    }
+                }
+            }
+        }
+
+        _errors
     }
 }
