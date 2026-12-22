@@ -1,5 +1,5 @@
 use abi_stable::library::RootModule;
-use mod_api::lifecycle::{mod_context, mod_error, mod_module_ref};
+use mod_api::lifecycle::{mod_context, mod_error, mod_frame_context, mod_module_ref};
 use std::path::{Component, Path, PathBuf};
 
 #[allow(non_camel_case_types)]
@@ -22,9 +22,14 @@ pub enum native_mod_error {
     invalid_library_path(String),
     library_path_resolution_failed(String),
     library_path_outside_mod,
+    update_failed(mod_error),
 }
 
+fn _assert_send<T: Send>() {}
+
 pub fn load_native_mod(_mod_path: &Path, _library: &str) -> Result<native_mod, native_mod_error> {
+    _assert_send::<native_mod>();
+
     let _path = resolve_native_library_path(_mod_path, _library)?;
     let _module = mod_module_ref::load_from_file(&_path)
         .map_err(|_error| native_mod_error::library_load_failed(format!("{:?}", _error)))?;
@@ -103,6 +108,24 @@ impl native_mod {
             }
             abi_stable::std_types::RResult::RErr(_error) => {
                 Err(native_mod_error::shutdown_failed(_error))
+            }
+        }
+    }
+
+    pub fn update(&mut self, _frame: mod_frame_context) -> Result<(), native_mod_error> {
+        if !self.initialized || !self.registered {
+            return Err(native_mod_error::update_failed(mod_error::new(
+                mod_api::lifecycle::_mod_error_invalid_context,
+                "mod is not registered",
+            )));
+        }
+
+        let _functions = self.module.functions();
+
+        match (_functions.update)(self.context, _frame) {
+            abi_stable::std_types::RResult::ROk(()) => Ok(()),
+            abi_stable::std_types::RResult::RErr(_error) => {
+                Err(native_mod_error::update_failed(_error))
             }
         }
     }

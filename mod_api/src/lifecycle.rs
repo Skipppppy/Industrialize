@@ -1,4 +1,5 @@
 #![allow(non_camel_case_types)]
+
 use abi_stable::{
     StableAbi,
     std_types::{RResult, RString},
@@ -9,6 +10,7 @@ pub const _mod_error_registration: u32 = 2;
 pub const _mod_error_shutdown: u32 = 3;
 pub const _mod_error_invalid_context: u32 = 4;
 pub const _mod_error_internal: u32 = 5;
+pub const _mod_error_update: u32 = 6;
 
 #[repr(C)]
 #[derive(StableAbi, Clone, Debug)]
@@ -44,10 +46,19 @@ impl mod_context {
 }
 
 #[repr(C)]
+#[derive(StableAbi, Clone, Copy, Debug)]
+pub struct mod_frame_context {
+    pub delta_seconds: f64,
+    pub elapsed_seconds: f64,
+    pub frame_index: u64,
+}
+
+#[repr(C)]
 #[derive(StableAbi, Clone, Copy)]
 pub struct mod_functions {
     pub initialize: extern "C" fn(mod_context) -> mod_result,
     pub register: extern "C" fn(mod_context) -> mod_result,
+    pub update: extern "C" fn(mod_context, mod_frame_context) -> mod_result,
     pub shutdown: extern "C" fn(mod_context) -> mod_result,
 }
 

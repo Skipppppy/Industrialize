@@ -10,7 +10,7 @@ use bevy::winit::{WinitPlugin, WinitSettings};
 use sim::data::items::{item_database, item_load_error, load_item_database_from_paths};
 use std::path::Path;
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
 use std::thread::JoinHandle;
@@ -23,7 +23,7 @@ struct runtime_control {
 
 #[allow(non_camel_case_types)]
 pub struct foundation_runtime {
-    pub registry: mod_registry,
+    pub registry: Arc<Mutex<mod_registry>>,
     pub item_database: item_database,
     _stop_requested: Arc<AtomicBool>,
     _game_thread: Option<JoinHandle<()>>,
@@ -44,6 +44,12 @@ pub struct foundation_game_data {
     pub items: item_database,
 }
 
+#[allow(non_camel_case_types)]
+#[derive(Resource, Clone)]
+pub struct mod_registry_resource {
+    pub registry: Arc<Mutex<mod_registry>>,
+}
+
 impl foundation_runtime {
     pub fn initialize(_mods_path: &Path) -> Result<Self, foundation_runtime_error> {
         let _report = discover_and_load_mods(_mods_path)
@@ -59,7 +65,7 @@ impl foundation_runtime {
             .map_err(foundation_runtime_error::item_data_loading_failed)?;
 
         Ok(Self {
-            registry: _report.registry,
+            registry: Arc::new(Mutex::new(_report.registry)),
             item_database: _item_database,
             _stop_requested: Arc::new(AtomicBool::new(false)),
             _game_thread: None,
@@ -70,6 +76,7 @@ impl foundation_runtime {
 
     pub fn run(&mut self) -> Result<(), std::io::Error> {
         let _item_database = self.item_database.clone();
+        let _registry = Arc::clone(&self.registry);
         if self._game_started {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::AlreadyExists,
@@ -103,6 +110,10 @@ impl foundation_runtime {
                 );
                 _app.insert_resource(foundation_game_data {
                     items: _item_database,
+                });
+
+                _app.insert_resource(mod_registry_resource {
+                    registry: _registry,
                 });
 
                 _app.insert_resource(runtime_control { _stop_requested });
@@ -146,7 +157,10 @@ impl foundation_runtime {
         }
 
         self._shutdown = true;
-        self.registry.shutdown_all()
+        self.registry
+            .lock()
+            .unwrap_or_else(|_poisoned| _poisoned.into_inner())
+            .shutdown_all()
     }
 }
 

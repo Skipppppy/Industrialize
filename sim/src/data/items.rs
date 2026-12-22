@@ -60,11 +60,11 @@ pub enum item_data_error {
 }
 
 #[allow(non_camel_case_types)]
-#[derive(Debug,Clone)]
+#[derive(Debug, Clone)]
 pub struct item_database {
     pub categories: Vec<item_category>,
     pub items: Vec<item_definition>,
-    pub assets: HashMap<item_id,item_asset_paths>,
+    pub assets: HashMap<item_id, item_asset_paths>,
 }
 
 #[allow(non_camel_case_types)]
