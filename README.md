@@ -1,170 +1,303 @@
 # Industrialize
 
-Industrialize is an open-source game project written in Rust using the Bevy engine.
+Industrialize is an in-development game project written in Rust using the Bevy engine. The current development goal is to prepare the Foundation runtime and the Industrialize Base Mod for the first playable prototype.
 
-The project is designed around a modular architecture that separates the game runtime, simulation logic, modding interface, and application launcher.
+The project separates the application launcher, reusable game runtime, simulation logic, mod interface, and game-specific content.
 
-## Architecture
-
-The project consists of several independent components.
+## Project architecture
 
 ### Launcher
 
-The Launcher is the main application entry point.
+`launcher` is the application's entry point and the only executable intended for distribution.
 
-Responsibilities:
-- Application initialization and configuration.
-- Starting and managing the Foundation runtime.
-- Managing installed mods and profiles.
-- Handling updates and application settings.
+Current responsibilities:
+- Load and save application configuration.
+- Provide the terminal interface and application commands.
+- Initialize and manage the Foundation runtime.
+- Start, stop, and inspect the Bevy game session.
+
+Foundation is linked into Launcher as a Rust library. The project is not intended to distribute a separate `foundation.exe` or `game.exe`.
 
 ### Foundation
 
-Foundation is the core game runtime, implemented as a Rust library and linked directly into the Launcher.
+`foundation` is a Rust library (`rlib`) linked into Launcher.
 
-Responsibilities:
-- Bevy-based runtime and rendering.
-- Mod discovery and loading.
-- Mod lifecycle management.
-- Registry and event systems.
-- Script execution.
-- Resource management.
-- Communication between game systems and mods.
+Current responsibilities:
+- Run the Bevy application.
+- Discover installed modifications and read their manifests.
+- Resolve dependencies, conflicts, and mod loading order.
+- Create mod instances and assign runtime IDs.
+- Maintain the mod Registry and command namespaces.
+- Load Native Rust libraries through the ABI defined by `mod_api`.
+- Call Native mod lifecycle functions: `initialize`, `register`, and `shutdown`.
+- Load item data from installed modifications and expose the combined database to Bevy.
 
-Foundation is designed to provide a common runtime for both built-in and third-party functionality.
+Foundation contains reusable runtime functionality. Industrialize-specific gameplay and content belong in the Industrialize Base Mod.
 
 ### Simulation (`sim`)
 
-An independent Rust library containing game simulation logic.
+`sim` is an independent Rust library. It does not depend on Bevy or Foundation.
 
-Responsibilities:
-- Mathematics and calculations.
-- Physics and simulation.
-- Procedural generation.
-- Game data structures and rules.
+Current responsibilities include:
+- Shared mathematical and simulation types.
+- Data structures for game content.
+- RON deserialization and validation for item categories and item definitions.
+- Combining item data from multiple modifications.
+- Resolving item model and icon paths within the owning modification's assets directory.
 
-The simulation layer does not depend on Bevy. This allows its logic to be reused independently of the rendering engine.
+Simulation logic and data definitions should remain reusable without requiring a Bevy `World`.
 
 ### Mod API (`mod_api`)
 
-Defines the public interface and compatibility contracts for mods.
+`mod_api` defines the contracts shared by Foundation and Native Rust modifications.
 
-Responsibilities:
-- Mod metadata and manifests.
-- API and ABI versioning.
-- Dependency and conflict definitions.
-- Mod lifecycle interfaces.
-- Stable interfaces for native Rust modules.
+It currently provides:
+- Mod metadata and manifest structures.
+- API and ABI version information.
+- Compatibility, dependency, and conflict definitions.
+- ABI-stable Native mod lifecycle interfaces.
 
-The API is designed to separate mod implementations from Foundation internals.
-
-### Mod SDK (`mod_sdk`)
-
-Provides tools and shared functionality for mod developers.
-
-Its purpose is to simplify mod creation and ensure compatibility with the defined modding interfaces.
+Native libraries execute inside the Launcher process and must be treated as trusted code. Ordinary Bevy and Rust types must not be passed directly across the Native ABI boundary.
 
 ### Industrialize Base Mod
 
-Industrialize is the project's base mod.
+`industrialize` is the Cargo package containing the source code of the Base Mod.
 
-It contains game-specific functionality and content that is not part of the Foundation runtime itself.
+It is built as both `cdylib` and `rlib`. On Windows, the Native build produces `industrialize.dll`.
 
-This separation allows the core runtime to remain independent of individual game mechanics.
+The Base Mod contains Industrialize-specific gameplay logic and assets. It is a required part of Industrialize and is not intended to be replaced by an arbitrary third-party mod.
 
-## Modding System
+## Mod system
 
-Industrialize uses a modular system with several types of mods.
+Installed modifications are stored in separate directories under `modification/`. Each installed mod has its own `mod.toml` manifest.
 
-| Type | Description |
+The project currently defines these mod types:
+
+| Type | Meaning |
 |---|---|
-| Data | TOML configuration files and assets |
-| Script | Lua scripts and assets |
-| Native | Compiled Rust dynamic libraries |
-| Hybrid | Combination of Data, Script, and Native components |
+| `data` | Data definitions and assets without executable logic. |
+| `code` | Executable logic, including supported Native or scripting implementations. |
+| `hybrid` | A combination of data, assets, and executable logic. |
 
-Each installed mod has its own directory and manifest.
+The mod type describes the contents of a mod. Foundation determines how supported content is loaded; the type does not itself select a specific loader.
 
-Example:
+Example installed layout:
 
 ```text
-modification/
-├── industrialize/
-│   ├── mod.toml
-│   ├── industrialize.dll
-│   ├── data/
-│   ├── scripts/
-│   └── assets/
-└── example_mod/
-    ├── mod.toml
-    └── assets/
+Industrialize/
+├── launcher.exe
+├── config.toml
+├── modification/
+│   ├── industrialize/
+│   │   ├── mod.toml
+│   │   ├── industrialize.dll
+│   │   └── assets/
+│   │       └── data/
+│   │           └── items/
+│   │               ├── categories.ron
+│   │               └── items/
+│   │                   └── building_plan.ron
+│   └── example_mod/
+│       ├── mod.toml
+│       └── assets/
+└── profiles/
 ```
 
-The `mod.toml` manifest defines metadata, compatibility requirements, dependencies, and conflicts.
+The source project at the repository root (`industrialize/`) and the installed runtime copy (`modification/industrialize/`) serve different purposes. The source project is compiled; its manifest, Native library, and runtime assets are copied into the installed mod directory for Foundation to discover.
 
-Mods are discovered and validated by Foundation before their contents are loaded.
+### Mod identity
 
-Native mods use the ABI contract defined by `mod_api`. Native libraries execute within the application's process and must be treated as trusted code.
+- The manifest `id` is a string used to identify a mod package and resolve dependencies.
+- Foundation assigns each loaded instance a numeric runtime ID.
+- The Base Mod `industrialize` receives runtime ID `0`.
+- Other loaded instances receive subsequent runtime IDs.
+- `allow_multiple` controls whether multiple runtime instances of one mod package are permitted.
+- Command namespaces identify individual runtime instances.
+
+## Game data and Data Loader
+
+Game content is defined separately from executable logic. RON is currently used for item categories and item definitions.
+
+### Current item data format
+
+The item data directory is organized as follows:
+
+```text
+assets/
+├── data/
+│   └── items/
+│       ├── categories.ron
+│       └── items/
+│           └── building_plan.ron
+├── models/
+│   └── items/
+│       └── building_plan.glb
+└── textures/
+    └── items/
+        └── building_plan.png
+```
+
+`categories.ron` defines item categories. Each item definition contains:
+- A composite ID consisting of `parent` and `sub`.
+- Name and description.
+- Quantity and durability settings.
+- Additional typed tags.
+- Optional model and icon paths.
+- Model scale and fallback hitbox radius.
+
+The item loader in `sim` currently:
+- Reads item categories from `categories.ron`.
+- Reads `.ron` item definition files from the mod's `items/` directory.
+- Loads item data from multiple installed modifications in mod loading order.
+- Combines all loaded categories and items into one `item_database`.
+- Validates category IDs and item IDs for duplicates.
+- Validates that each item refers to an existing category.
+- Validates required numeric values and basic item properties.
+- Resolves optional model and icon paths relative to the owning mod's `assets/` directory.
+- Rejects invalid paths that escape the owning assets directory and reports missing assets.
+
+Foundation collects the item data directories from the loaded mod Registry, calls the `sim` loader, stores the resulting `item_database`, and makes a clone available to Bevy through the `foundation_game_data` resource.
+
+The current Data Loader supports item categories and items only. It is not yet a general loader for buildings, planets, star systems, recipes, weather, or other gameplay data. Those data types will be introduced when the corresponding gameplay systems are implemented.
 
 ## Development
 
 ### Requirements
 
-- Rust toolchain
-- Cargo
-- Git
+- Rust toolchain with Cargo.
+- Git.
 
-### Build
-
-Clone the repository:
+### Check and test the workspace
 
 ```bash
-git clone https://github.com/Skipppppy/Industrialize.git
-cd Industrialize
-```
-
-Check the workspace:
-
-```bash
+cargo fmt --all
 cargo check --workspace
-```
-
-Run tests:
-
-```bash
 cargo test --workspace
 ```
 
-Build the project:
+### Build the Launcher
 
 ```bash
-cargo build --release
+cargo build -p launcher
 ```
 
-### Working with individual components
-
-Check a specific package:
+### Build the Base Mod Native library
 
 ```bash
-cargo check -p foundation
-cargo check -p sim
-cargo check -p mod_api
+cargo build -p industrialize
 ```
 
-Run tests for a specific package:
+On Windows, the debug library is produced at:
+
+```text
+target/debug/industrialize.dll
+```
+
+For local runtime testing, the installed Base Mod directory must contain its `mod.toml`, the compiled `industrialize.dll`, and its runtime `assets/` directory under `modification/industrialize/`.
+
+### Run the Launcher
 
 ```bash
-cargo test -p sim
-cargo test -p mod_api
+cargo run -p launcher
 ```
 
-## Design Principles
+Available terminal commands include:
 
-- **Modularity:** Keep runtime, simulation, and game-specific functionality separate.
-- **Extensibility:** Support different mod types through a common interface.
-- **Independence:** Keep simulation logic independent of Bevy.
-- **Compatibility:** Use explicit API and ABI versioning.
-- **Open source:** Keep the codebase available for inspection, modification, and reuse.
+| Command | Action |
+|---|---|
+| `launch` | Load modifications and start the Bevy game session. |
+| `stop` | Stop the active game session. |
+| `status` | Show the game session status. |
+| `settings` | Open application settings. |
+| `info` | Show project and engine information. |
+| `help` | Show available commands. |
+| `exit` | Exit the Launcher. |
+
+## Current limitations
+
+- The first playable Base Mod prototype is not yet implemented.
+- The Data Loader currently supports item categories and item definitions only.
+- The Native Mod API currently focuses on lifecycle entry points; the gameplay-facing API is still to be designed and implemented.
+- A general-purpose event system, Lua runtime, full Mod SDK, and Game Updater are postponed until there is a concrete need.
+- The Game Updater is intentionally deferred until after the first Base Mod prototype.
+
+## Roadmap to the first Base Mod prototype
+
+The first prototype is intended to be one connected playable slice. It must include a prepared tutorial location with a map and basic mechanics; data-driven generation of star systems and planets; construction; basic player survival; a tick-based day/night cycle; weather; crafting; and processing machinery that can automatically connect to compatible pipes and machines.
+
+### Completed work
+
+- [x] Establish the workspace separation: Launcher, Foundation, `sim`, `mod_api`, and Base Mod.
+- [x] Link Foundation as a library into Launcher; keep Launcher as the only distributed executable.
+- [x] Implement mod discovery, manifest parsing, validation, dependency and conflict resolution, and loading order.
+- [x] Implement mod instances, runtime IDs, command namespaces, and the mod Registry.
+- [x] Implement Native library loading and lifecycle calls through `abi_stable`.
+- [x] Run Bevy from the Foundation runtime in a separate game thread.
+- [x] Preserve Launcher commands for starting, stopping, and checking the game session.
+- [x] Define item categories and item definitions in `sim`.
+- [x] Load RON item data from multiple mods into a combined item database.
+- [x] Validate item and category IDs, category references, and basic item values.
+- [x] Resolve and validate item model and icon paths relative to each mod's assets directory.
+- [x] Expose the loaded item database to Bevy through a Foundation resource.
+- [x] Confirm that the current Launcher startup and `launch` flow complete without visible runtime errors in the local development setup.
+
+### Required for the first prototype
+
+#### Foundation and Base Mod integration
+
+- [ ] Complete the minimal gameplay-facing Native Mod API so Base Mod can register and run gameplay logic without passing Bevy internals across the ABI.
+- [ ] Connect Base Mod lifecycle and gameplay registration to the Bevy application.
+- [ ] Provide the minimum asset access needed by gameplay systems.
+- [ ] Ensure loading failures shut down already initialized Native mods cleanly.
+
+#### Tutorial location and map
+
+- [ ] Create the first tutorial location and its playable map.
+- [ ] Add the tutorial starting setup, initial objectives, and interactions that introduce the basic mechanics.
+
+#### Star system and planet generation
+
+- [ ] Define star systems, planets, and their generation parameters in data files.
+- [ ] Keep generation arguments in those data definitions instead of hardcoding prototype content in the generator.
+- [ ] Implement generation logic in `sim` and connect generated results to Bevy for rendering.
+
+#### Construction
+
+- [ ] Implement building definitions and the minimum construction data required by the prototype.
+- [ ] Implement aiming, placement previews, confirmation, cancellation, and placement validation.
+- [ ] Implement the basic building placement flow in the tutorial location.
+
+#### Player survival
+
+- [ ] Implement basic player health.
+- [ ] Implement hunger.
+- [ ] Implement thirst.
+
+#### Day/night and simulation ticks
+
+- [ ] Implement game time and a tick-based simulation clock.
+- [ ] Implement the day/night cycle driven by game time and simulation ticks.
+
+#### Weather
+
+- [ ] Define the weather data and parameters required by the prototype.
+- [ ] Implement basic weather states, transitions, and their effects as a separate gameplay system.
+
+#### Crafting and processing machinery
+
+- [ ] Define crafting recipes and implement the basic crafting flow.
+- [ ] Implement processing machines as placeable buildings with inputs, outputs, and processing behavior.
+- [ ] Define compatible machine ports and pipe connection data.
+- [ ] Implement automatic connection of compatible machine ports and pipes.
+- [ ] Implement the pipe-placement interaction: when the player aims at a barrel's pipe input with a pipe in the building plan and clicks, the pipe preview attaches to that input and follows the player's aim until placement is confirmed or cancelled.
+- [ ] Validate connections and prevent incompatible or invalid connections.
+
+#### Prototype integration
+
+- [ ] Connect the tutorial, generated star system and planet, construction, survival, time, weather, crafting, and processing systems into one playable session.
+- [ ] Verify that the first prototype can be launched and played through the Launcher.
+
+The Game Updater, Lua runtime, general-purpose event system, full Mod SDK, and broader modding features are intentionally outside this first-prototype milestone unless implementation reveals a concrete need.
 
 ## License
 

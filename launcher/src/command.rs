@@ -1,6 +1,6 @@
 use crate::MenuState;
 use foundation::mods::loader::mod_loading_error;
-use foundation::runtime::foundation_runtime;
+use foundation::runtime::{foundation_runtime, foundation_runtime_error};
 use serde::Deserialize;
 
 pub enum Command {
@@ -198,23 +198,31 @@ pub fn _command_execute(
                 },
                 Err(_error) => {
                     let _message = match _error {
-                        mod_loading_error::base_mod_missing => {
-                            "Base Mod industrialize not found".to_string()
+                        foundation_runtime_error::mod_loading_failed(_error) => match _error {
+                            mod_loading_error::base_mod_missing => {
+                                "Base Mod industrialize not found".to_string()
+                            }
+                            mod_loading_error::resolution_failed(_errors) => {
+                                format!("mod resolution failed: {} error(s)", _errors.len())
+                            }
+                            mod_loading_error::instance_creation_failed(_) => {
+                                "mod instance creation failed".to_string()
+                            }
+                            mod_loading_error::registration_failed(_) => {
+                                "mod registration failed".to_string()
+                            }
+                            mod_loading_error::discovery_failed(_error) => {
+                                format!("mod discovery failed: {}", _error)
+                            }
+                            mod_loading_error::native_failed(_error) => {
+                                format!("native mod loading failed: {:?}", _error)
+                            }
+                        },
+                        foundation_runtime_error::base_mod_instance_missing => {
+                            "base Mod instance not found in registry".to_string()
                         }
-                        mod_loading_error::resolution_failed(_errors) => {
-                            format!("mod resolution failed: {} error(s)", _errors.len())
-                        }
-                        mod_loading_error::instance_creation_failed(_) => {
-                            "mod instance creation failed".to_string()
-                        }
-                        mod_loading_error::registration_failed(_) => {
-                            "mod registration failed".to_string()
-                        }
-                        mod_loading_error::discovery_failed(_error) => {
-                            format!("mod discovery failed: {}", _error)
-                        }
-                        mod_loading_error::native_failed(_error) => {
-                            format!("native mod loading failed: {:?}", _error)
+                        foundation_runtime_error::item_data_loading_failed(_error) => {
+                            format!("item data loading failed: {:?}", _error)
                         }
                     };
 

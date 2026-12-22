@@ -102,4 +102,10 @@ impl mod_registry {
 
         _errors
     }
+
+    pub fn iter_in_load_order(&self) -> impl Iterator<Item = &loaded_mod> {
+        self._load_order
+            .iter()
+            .filter_map(|_runtime_id| self._mods.get(_runtime_id))
+    }
 }

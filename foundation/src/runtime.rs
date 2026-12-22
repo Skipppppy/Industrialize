@@ -7,6 +7,7 @@ use bevy::log::{Level, LogPlugin};
 use bevy::prelude::{App, DefaultPlugins, MessageWriter, PluginGroup, Res, Resource, Update};
 use bevy::window::{ExitCondition, WindowPlugin};
 use bevy::winit::{WinitPlugin, WinitSettings};
+use sim::data::items::{item_database, item_load_error, load_item_database_from_paths};
 use std::path::Path;
 use std::sync::{
     Arc,
@@ -23,18 +24,43 @@ struct runtime_control {
 #[allow(non_camel_case_types)]
 pub struct foundation_runtime {
     pub registry: mod_registry,
+    pub item_database: item_database,
     _stop_requested: Arc<AtomicBool>,
     _game_thread: Option<JoinHandle<()>>,
     _game_started: bool,
     _shutdown: bool,
 }
 
+#[allow(non_camel_case_types)]
+pub enum foundation_runtime_error {
+    mod_loading_failed(mod_loading_error),
+    base_mod_instance_missing,
+    item_data_loading_failed(item_load_error),
+}
+
+#[allow(non_camel_case_types)]
+#[derive(Resource, Clone)]
+pub struct foundation_game_data {
+    pub items: item_database,
+}
+
 impl foundation_runtime {
-    pub fn initialize(_mods_path: &Path) -> Result<Self, mod_loading_error> {
-        let _report = discover_and_load_mods(_mods_path)?;
+    pub fn initialize(_mods_path: &Path) -> Result<Self, foundation_runtime_error> {
+        let _report = discover_and_load_mods(_mods_path)
+            .map_err(foundation_runtime_error::mod_loading_failed)?;
+
+        let _item_paths = _report
+            .registry
+            .iter_in_load_order()
+            .map(|_mod| _mod.path.join("assets").join("data").join("items"))
+            .collect::<Vec<_>>();
+
+        let _item_database = load_item_database_from_paths(&_item_paths)
+            .map_err(foundation_runtime_error::item_data_loading_failed)?;
 
         Ok(Self {
             registry: _report.registry,
+            item_database: _item_database,
             _stop_requested: Arc::new(AtomicBool::new(false)),
             _game_thread: None,
             _game_started: false,
@@ -43,6 +69,7 @@ impl foundation_runtime {
     }
 
     pub fn run(&mut self) -> Result<(), std::io::Error> {
+        let _item_database = self.item_database.clone();
         if self._game_started {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::AlreadyExists,
@@ -74,6 +101,9 @@ impl foundation_runtime {
                             ..Default::default()
                         }),
                 );
+                _app.insert_resource(foundation_game_data {
+                    items: _item_database,
+                });
 
                 _app.insert_resource(runtime_control { _stop_requested });
 
