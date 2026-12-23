@@ -15,6 +15,7 @@ mod command;
 mod installer;
 mod menu;
 mod settings;
+mod foundation_loader;
 
 pub enum MenuState {
     Main,

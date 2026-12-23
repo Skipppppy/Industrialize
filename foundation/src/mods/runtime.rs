@@ -2,6 +2,7 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct mod_runtime_id(pub u64);
 
+#[allow(non_camel_case_types)]
 pub struct mod_runtime_id_allocator {
     _next_id: u64,
 }

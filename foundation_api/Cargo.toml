@@ -1,0 +1,8 @@
+[package]
+name = "foundation_api"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+abi_stable = "0.11.3"

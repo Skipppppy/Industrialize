@@ -2,16 +2,19 @@ use mod_api::metadata::mod_metadata;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+#[allow(non_camel_case_types)]
 pub struct discovered_mod {
     pub path: PathBuf,
     pub metadata: mod_metadata,
 }
 
+#[allow(non_camel_case_types)]
 pub struct mod_discovery_error {
     pub path: PathBuf,
     pub message: String,
 }
 
+#[allow(non_camel_case_types)]
 pub struct mod_discovery_report {
     pub mods: Vec<discovered_mod>,
     pub errors: Vec<mod_discovery_error>,
