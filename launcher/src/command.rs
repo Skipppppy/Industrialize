@@ -1,6 +1,6 @@
 use crate::MenuState;
-use foundation::mods::loader::mod_loading_error;
-use foundation::runtime::{foundation_runtime, foundation_runtime_error};
+use abi_stable::std_types::{RResult,RString};
+use foundation_api::runtime_interface_TO;
 use serde::Deserialize;
 
 pub enum Command {
@@ -49,18 +49,26 @@ pub fn _enter_key(
     _output: &mut Vec<String>,
     _scroll: &mut i32,
     _menu_state: &mut MenuState,
-    _foundation_runtime: &mut Option<foundation_runtime>,
+    _runtime: &mut runtime_interface_TO<'static,abi_stable::std_types::RBox<()>>,
+    _runtime_started: &mut bool,
+    _runtime_stopped: &mut bool,
 ) -> bool {
-    _output.push(format!("> {}", _value));
+    _output.push(format!("> {}",_value));
 
     if _output.len() > 100 {
         _output.remove(0);
     }
 
     let _command = _command_parse(_value);
-
-    let _should_exit =
-        _command_execute(_command, _output, _value, _menu_state, _foundation_runtime);
+    let _should_exit = _command_execute(
+        _command,
+        _output,
+        _value,
+        _menu_state,
+        _runtime,
+        _runtime_started,
+        _runtime_stopped,
+    );
 
     _value.clear();
     *_scroll = i32::MAX;
@@ -68,7 +76,7 @@ pub fn _enter_key(
     _should_exit
 }
 
-pub fn _command_parse(_value: &str) -> Option<(Command, Vec<&str>)> {
+pub fn _command_parse(_value: &str) -> Option<(Command,Vec<&str>)> {
     let mut _parts = _value.split_whitespace();
     let _command = _parts.next().unwrap_or("");
     let _arguments = _parts.collect::<Vec<&str>>();
@@ -85,44 +93,46 @@ pub fn _command_parse(_value: &str) -> Option<(Command, Vec<&str>)> {
         _ => None,
     };
 
-    _command.map(|_command| (_command, _arguments))
+    _command.map(|_command| (_command,_arguments))
 }
 
 pub fn _command_execute(
-    _command: Option<(Command, Vec<&str>)>,
+    _command: Option<(Command,Vec<&str>)>,
     _output: &mut Vec<String>,
     _value: &str,
     _menu_state: &mut MenuState,
-    _foundation_runtime: &mut Option<foundation_runtime>,
+    _runtime: &mut runtime_interface_TO<'static,abi_stable::std_types::RBox<()>>,
+    _runtime_started: &mut bool,
+    _runtime_stopped: &mut bool,
 ) -> bool {
     match _command {
-        Some((Command::Exit, _)) => true,
-        Some((Command::Continue, _)) => false,
-        Some((Command::Settings, _)) => {
+        Some((Command::Exit,_)) => true,
+        Some((Command::Continue,_)) => false,
+        Some((Command::Settings,_)) => {
             *_menu_state = MenuState::Settings;
             false
         }
-        Some((Command::Info, _)) => {
+        Some((Command::Info,_)) => {
             let _info_text = include_str!("../../Cargo.toml");
 
             match toml::from_str::<root_config>(_info_text) {
                 Ok(_config) => {
                     let _info = &_config._workspace._metadata._industrialize;
 
-                    _output.push(format!("game: {}", _info._display_name));
-                    _output.push(format!("v.game: {}", env!("CARGO_PKG_VERSION")));
-                    _output.push(format!("dev.game: {}", _info._developer));
-                    _output.push(format!("engine: {}", _info._engine));
-                    _output.push(format!("v.engine: {}", _info._engine_version));
+                    _output.push(format!("game: {}",_info._display_name));
+                    _output.push(format!("v.game: {}",env!("CARGO_PKG_VERSION")));
+                    _output.push(format!("dev.game: {}",_info._developer));
+                    _output.push(format!("engine: {}",_info._engine));
+                    _output.push(format!("v.engine: {}",_info._engine_version));
                 }
                 Err(_error) => {
-                    _output.push(format!("failed to read game info: {}", _error));
+                    _output.push(format!("failed to read game info: {}",_error));
                 }
             }
 
             false
         }
-        Some((Command::Help, _)) => {
+        Some((Command::Help,_)) => {
             _output.push("available commands:".to_string());
             _output.push("├ exit - exit the application".to_string());
             _output.push("├ continue - continue to the next step".to_string());
@@ -133,12 +143,10 @@ pub fn _command_execute(
             _output.push("└ status - check the game status".to_string());
             false
         }
-        Some((Command::Launch, _)) => {
-            if let Some(_runtime) = _foundation_runtime.as_ref() {
-                if _runtime.is_shutdown() {
-                    _output.push(
-                        "game session has ended; restart launcher to launch again".to_string(),
-                    );
+        Some((Command::Launch,_)) => {
+            if *_runtime_started {
+                if *_runtime_stopped {
+                    _output.push("game session has ended; restart launcher to launch again".to_string());
                 } else {
                     _output.push("game is already initialized".to_string());
                 }
@@ -171,103 +179,84 @@ pub fn _command_execute(
             };
 
             if !_mods_path.is_dir() {
-                _output.push(format!(
-                    "modification directory not found: {}",
-                    _mods_path.display()
-                ));
+                _output.push(format!("modification directory not found: {}",_mods_path.display()));
                 return false;
             }
 
-            match foundation_runtime::initialize(&_mods_path) {
-                Ok(mut _runtime) => match _runtime.run() {
-                    Ok(()) => {
-                        *_foundation_runtime = Some(_runtime);
-                        _output.push("game started".to_string());
-                    }
-                    Err(_error) => {
-                        let _errors = _runtime.shutdown();
-                        _output.push(format!("game launch failed: {}", _error));
+            let _mods_path = RString::from(_mods_path.to_string_lossy().to_string());
 
-                        for (_runtime_id, _shutdown_error) in _errors {
+            match _runtime.initialize(_mods_path) {
+                RResult::ROk(()) => {
+                    *_runtime_started = true;
+
+                    match _runtime.run() {
+                        RResult::ROk(()) => {
+                            _output.push("game started".to_string());
+                        }
+                        RResult::RErr(_error) => {
                             _output.push(format!(
-                                "mod {:?} shutdown failed: {:?}",
-                                _runtime_id, _shutdown_error
+                                "game launch failed [{}]: {}",
+                                _error._code,
+                                _error._message
                             ));
+
+                            let _errors = _runtime.shutdown();
+                            *_runtime_stopped = true;
+
+                            for _error in _errors.iter() {
+                                _output.push(format!(
+                                    "mod {} shutdown failed with code {}",
+                                    _error._runtime_id,
+                                    _error._code
+                                ));
+                            }
                         }
                     }
-                },
-                Err(_error) => {
-                    let _message = match _error {
-                        foundation_runtime_error::mod_loading_failed(_error) => match _error {
-                            mod_loading_error::base_mod_missing => {
-                                "Base Mod industrialize not found".to_string()
-                            }
-                            mod_loading_error::resolution_failed(_errors) => {
-                                format!("mod resolution failed: {} error(s)", _errors.len())
-                            }
-                            mod_loading_error::instance_creation_failed(_) => {
-                                "mod instance creation failed".to_string()
-                            }
-                            mod_loading_error::registration_failed(_) => {
-                                "mod registration failed".to_string()
-                            }
-                            mod_loading_error::discovery_failed(_error) => {
-                                format!("mod discovery failed: {}", _error)
-                            }
-                            mod_loading_error::native_failed(_error) => {
-                                format!("native mod loading failed: {:?}", _error)
-                            }
-                        },
-                        foundation_runtime_error::base_mod_instance_missing => {
-                            "base Mod instance not found in registry".to_string()
-                        }
-                        foundation_runtime_error::item_data_loading_failed(_error) => {
-                            format!("item data loading failed: {:?}", _error)
-                        }
-                    };
-
-                    _output.push(_message);
+                }
+                RResult::RErr(_error) => {
+                    _output.push(format!(
+                        "game initialization failed [{}]: {}",
+                        _error._code,
+                        _error._message
+                    ));
                 }
             }
 
             false
         }
-        Some((Command::Stop, _)) => {
-            if let Some(_runtime) = _foundation_runtime.as_mut() {
-                if _runtime.is_shutdown() {
-                    _output.push("game is already stopped".to_string());
-                } else {
-                    let _errors = _runtime.shutdown();
-
-                    for (_runtime_id, _error) in _errors {
-                        _output.push(format!(
-                            "mod {:?} shutdown failed: {:?}",
-                            _runtime_id, _error
-                        ));
-                    }
-
-                    _output.push("game stopped".to_string());
-                }
-            } else {
+        Some((Command::Stop,_)) => {
+            if !*_runtime_started {
                 _output.push("no game is currently running".to_string());
+            } else if *_runtime_stopped {
+                _output.push("game is already stopped".to_string());
+            } else {
+                let _errors = _runtime.shutdown();
+                *_runtime_stopped = true;
+
+                for _error in _errors.iter() {
+                    _output.push(format!(
+                        "mod {} shutdown failed with code {}",
+                        _error._runtime_id,
+                        _error._code
+                    ));
+                }
+
+                _output.push("game stopped".to_string());
             }
 
             false
         }
-        Some((Command::Status, _)) => {
-            match _foundation_runtime.as_ref() {
-                Some(_runtime) if _runtime.is_running() => {
-                    _output.push("game is currently running".to_string());
-                }
-                Some(_runtime) if _runtime.is_shutdown() => {
-                    _output.push("game is stopped".to_string());
-                }
-                Some(_) => {
-                    _output.push("game window has closed".to_string());
-                }
-                None => {
-                    _output.push("no game is currently running".to_string());
-                }
+        Some((Command::Status,_)) => {
+            if !*_runtime_started {
+                _output.push("no game is currently running".to_string());
+            } else if *_runtime_stopped {
+                _output.push("game is stopped".to_string());
+            } else if _runtime.is_running() {
+                _output.push("game is currently running".to_string());
+            } else if _runtime.has_finished() {
+                _output.push("game window has closed".to_string());
+            } else {
+                _output.push("game is initialized but not running".to_string());
             }
 
             false

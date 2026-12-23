@@ -1,15 +1,15 @@
+
 #![allow(non_camel_case_types)]
 #![allow(non_upper_case_globals)]
 
 use crate::command::_enter_key;
 use crate::menu::_draw_main_menu;
 use crate::settings::{
-    _change_setting, _draw_settings_menu, _get_settings_count, _get_settings_rows, _move_selection,
+    _change_setting,_draw_settings_menu,_get_settings_count,_get_settings_rows,_move_selection,
     _settings_columns,
 };
 use crossterm::event;
-use foundation::runtime::foundation_runtime;
-use std::time::{Duration, Instant};
+use std::time::{Duration,Instant};
 
 mod command;
 mod installer;
@@ -27,8 +27,12 @@ pub enum SettingsState {
     Edit,
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(),Box<dyn std::error::Error>> {
     let mut _output = Vec::<String>::new();
+
+    let mut _foundation = foundation_loader::load_foundation()?;
+    let mut _runtime_started = false;
+    let mut _runtime_stopped = false;
 
     let _config_path = std::env::current_exe()?
         .parent()
@@ -38,7 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut _config = sim::config::load_config(&_config_path)?;
 
     if !_config_path.exists() {
-        sim::config::save_config(&_config_path, &_config)?;
+        sim::config::save_config(&_config_path,&_config)?;
     }
 
     let mut _menu_state = MenuState::Main;
@@ -46,9 +50,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut _scroll: i32 = 0;
     let mut _settings_state = SettingsState::View;
     let mut _selected_option: usize = 0;
-    let mut _foundation_runtime: Option<foundation_runtime> = None;
 
-    crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
+    crossterm::execute!(std::io::stdout(),event::EnableMouseCapture)?;
 
     let _result = ratatui::run(|terminal| -> std::io::Result<()> {
         let mut _cursor_visible = true;
@@ -56,20 +59,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _block = ratatui::widgets::Block::bordered();
 
         loop {
-            if let Some(_runtime) = _foundation_runtime.as_mut() {
-                if _runtime.has_finished() && !_runtime.is_shutdown() {
-                    let _errors = _runtime.shutdown();
+            if _runtime_started && !_runtime_stopped && _foundation.runtime.has_finished() {
+                let _errors = _foundation.runtime.shutdown();
+                _runtime_stopped = true;
 
-                    _output.push("game window closed".to_string());
+                _output.push("game window closed".to_string());
 
-                    for (_runtime_id, _error) in _errors {
-                        _output.push(format!(
-                            "mod {:?} shutdown failed: {:?}",
-                            _runtime_id, _error
-                        ));
-                    }
+                for _error in _errors.iter() {
+                    _output.push(format!(
+                        "mod {} shutdown failed with code {}",
+                        _error._runtime_id,
+                        _error._code
+                    ));
                 }
             }
+
             if event::poll(Duration::from_millis(16))? {
                 match event::read()? {
                     event::Event::Key(_key) => {
@@ -126,7 +130,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             &mut _output,
                                             &mut _scroll,
                                             &mut _menu_state,
-                                            &mut _foundation_runtime,
+                                            &mut _foundation.runtime,
+                                            &mut _runtime_started,
+                                            &mut _runtime_stopped,
                                         ) {
                                             break Ok(());
                                         }
@@ -134,7 +140,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         _scroll = i32::MAX;
                                     }
                                     MenuState::Settings => {
-                                        if matches!(&_settings_state, SettingsState::View) {
+                                        if matches!(&_settings_state,SettingsState::View) {
                                             _settings_state = SettingsState::Edit;
                                         } else {
                                             _settings_state = SettingsState::View;
@@ -142,8 +148,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                 },
                                 event::KeyCode::Esc => {
-                                    if matches!(&_menu_state, MenuState::Settings) {
-                                        if matches!(&_settings_state, SettingsState::Edit) {
+                                    if matches!(&_menu_state,MenuState::Settings) {
+                                        if matches!(&_settings_state,SettingsState::Edit) {
                                             _settings_state = SettingsState::View;
                                         } else {
                                             _menu_state = MenuState::Main;
@@ -151,8 +157,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                 }
                                 event::KeyCode::Left => {
-                                    if matches!(&_menu_state, MenuState::Settings)
-                                        && matches!(&_settings_state, SettingsState::Edit)
+                                    if matches!(&_menu_state,MenuState::Settings)
+                                        && matches!(&_settings_state,SettingsState::Edit)
                                     {
                                         _change_setting(
                                             &mut _config.graphics,
@@ -161,15 +167,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         );
 
                                         if let Err(_error) =
-                                            sim::config::save_config(&_config_path, &_config)
+                                            sim::config::save_config(&_config_path,&_config)
                                         {
                                             _output.push(format!(
                                                 "failed to save settings: {}",
                                                 _error
                                             ));
                                         }
-                                    } else if matches!(&_menu_state, MenuState::Settings)
-                                        && matches!(&_settings_state, SettingsState::View)
+                                    } else if matches!(&_menu_state,MenuState::Settings)
+                                        && matches!(&_settings_state,SettingsState::View)
                                     {
                                         _selected_option = _move_selection(
                                             _selected_option,
@@ -183,21 +189,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                 }
                                 event::KeyCode::Right => {
-                                    if matches!(&_menu_state, MenuState::Settings)
-                                        && matches!(&_settings_state, SettingsState::Edit)
+                                    if matches!(&_menu_state,MenuState::Settings)
+                                        && matches!(&_settings_state,SettingsState::Edit)
                                     {
-                                        _change_setting(&mut _config.graphics, _selected_option, 1);
+                                        _change_setting(
+                                            &mut _config.graphics,
+                                            _selected_option,
+                                            1,
+                                        );
 
                                         if let Err(_error) =
-                                            sim::config::save_config(&_config_path, &_config)
+                                            sim::config::save_config(&_config_path,&_config)
                                         {
                                             _output.push(format!(
                                                 "failed to save settings: {}",
                                                 _error
                                             ));
                                         }
-                                    } else if matches!(&_menu_state, MenuState::Settings)
-                                        && matches!(&_settings_state, SettingsState::View)
+                                    } else if matches!(&_menu_state,MenuState::Settings)
+                                        && matches!(&_settings_state,SettingsState::View)
                                     {
                                         _selected_option = _move_selection(
                                             _selected_option,
@@ -235,26 +245,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let _history_height = terminal.size()?.height.saturating_sub(11) as usize;
             let _max_scroll = _output.len().saturating_sub(_history_height);
 
-            _scroll = _scroll.clamp(0, _max_scroll as i32);
+            _scroll = _scroll.clamp(0,_max_scroll as i32);
 
             terminal.draw(|frame| match &_menu_state {
                 MenuState::Main => {
-                    _draw_main_menu(frame, &_block, &_output, &_input, _scroll, _cursor_visible);
+                    _draw_main_menu(
+                        frame,
+                        &_block,
+                        &_output,
+                        &_input,
+                        _scroll,
+                        _cursor_visible,
+                    );
                 }
                 MenuState::Settings => {
-                    _draw_settings_menu(frame, &_block, &_config.graphics, _selected_option);
+                    _draw_settings_menu(
+                        frame,
+                        &_block,
+                        &_config.graphics,
+                        _selected_option,
+                    );
                 }
             })?;
         }
     });
 
-    crossterm::execute!(std::io::stdout(), event::DisableMouseCapture)?;
+    crossterm::execute!(std::io::stdout(),event::DisableMouseCapture)?;
 
-    if let Some(mut _runtime) = _foundation_runtime.take() {
-        let _errors = _runtime.shutdown();
+    if _runtime_started && !_runtime_stopped {
+        let _errors = _foundation.runtime.shutdown();
 
-        for (_runtime_id, _error) in _errors {
-            eprintln!("mod {:?} shutdown failed: {:?}", _runtime_id, _error);
+        for _error in _errors.iter() {
+            eprintln!(
+                "mod {} shutdown failed with code {}",
+                _error._runtime_id,
+                _error._code
+            );
         }
     }
 
