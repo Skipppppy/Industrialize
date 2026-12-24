@@ -26,7 +26,7 @@ impl mod_registry {
         }
     }
 
-    pub fn register(&mut self, _mod: loaded_mod) -> Result<(), mod_registry_error> {
+    pub fn validate_registration(&self, _mod: &loaded_mod) -> Result<(), mod_registry_error> {
         if self._mods.contains_key(&_mod.runtime_id) {
             return Err(mod_registry_error::duplicate_runtime_id);
         }
@@ -34,6 +34,12 @@ impl mod_registry {
         if self._namespaces.contains_key(&_mod.command_namespace) {
             return Err(mod_registry_error::duplicate_command_namespace);
         }
+
+        Ok(())
+    }
+
+    pub fn register(&mut self, _mod: loaded_mod) -> Result<(), mod_registry_error> {
+        self.validate_registration(&_mod)?;
 
         let _runtime_id = _mod.runtime_id;
 

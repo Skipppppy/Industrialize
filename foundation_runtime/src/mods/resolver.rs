@@ -34,28 +34,20 @@ fn build_mod_table(_mods: &[discovered_mod]) -> HashMap<String, Vec<usize>> {
 
     for (_index, _mod) in _mods.iter().enumerate() {
         let _id = _mod.metadata.mod_info.id.clone();
-
         _table.entry(_id).or_insert_with(Vec::new).push(_index);
     }
 
     _table
 }
 
-fn find_duplicate_mods(_table: &HashMap<String, Vec<usize>>) -> Vec<String> {
-    _table
-        .iter()
-        .filter(|(_id, _indices)| _indices.len() > 1)
-        .map(|(_id, _)| _id.clone())
-        .collect()
-}
-
 fn validate_dependencies(
     _mods: &[discovered_mod],
     _table: &HashMap<String, Vec<usize>>,
+    _invalid: &mut [bool],
 ) -> Vec<mod_resolution_error> {
     let mut _errors = Vec::new();
 
-    for _mod in _mods {
+    for (_index, _mod) in _mods.iter().enumerate() {
         let _mod_id = &_mod.metadata.mod_info.id;
 
         for (_dependencies, _optional) in [
@@ -66,6 +58,7 @@ fn validate_dependencies(
                 let _required_version = match VersionReq::parse(&_dependency.version) {
                     Ok(_version) => _version,
                     Err(_) => {
+                        _invalid[_index] = true;
                         _errors.push(mod_resolution_error {
                             mod_id: _mod_id.clone(),
                             dependency_id: Some(_dependency.id.clone()),
@@ -81,6 +74,7 @@ fn validate_dependencies(
 
                 let Some(_indices) = _table.get(&_dependency.id) else {
                     if !_optional {
+                        _invalid[_index] = true;
                         _errors.push(mod_resolution_error {
                             mod_id: _mod_id.clone(),
                             dependency_id: Some(_dependency.id.clone()),
@@ -88,11 +82,11 @@ fn validate_dependencies(
                             message: format!("missing dependency: {}", _dependency.id),
                         });
                     }
-
                     continue;
                 };
 
                 if _indices.len() > 1 {
+                    _invalid[_index] = true;
                     _errors.push(mod_resolution_error {
                         mod_id: _mod_id.clone(),
                         dependency_id: Some(_dependency.id.clone()),
@@ -108,6 +102,7 @@ fn validate_dependencies(
                     match Version::parse(&_dependency_mod.metadata.mod_info.version.to_string()) {
                         Ok(_version) => _version,
                         Err(_) => {
+                            _invalid[_index] = true;
                             _errors.push(mod_resolution_error {
                                 mod_id: _mod_id.clone(),
                                 dependency_id: Some(_dependency.id.clone()),
@@ -119,6 +114,7 @@ fn validate_dependencies(
                     };
 
                 if !_required_version.matches(&_installed_version) {
+                    _invalid[_index] = true;
                     _errors.push(mod_resolution_error {
                         mod_id: _mod_id.clone(),
                         dependency_id: Some(_dependency.id.clone()),
@@ -133,65 +129,103 @@ fn validate_dependencies(
     _errors
 }
 
-pub fn resolve_mods(_mods: &[discovered_mod]) -> mod_resolution_report {
-    let _table = build_mod_table(_mods);
+fn validate_conflicts(
+    _mods: &[discovered_mod],
+    _invalid: &mut [bool],
+) -> Vec<mod_resolution_error> {
     let mut _errors = Vec::new();
 
-    for _duplicate_id in find_duplicate_mods(&_table) {
-        _errors.push(mod_resolution_error {
-            mod_id: _duplicate_id.clone(),
-            dependency_id: None,
-            error_type: mod_resolution_error_type::duplicate_mod_id,
-            message: format!("duplicate mod ID: {}", _duplicate_id),
-        });
-    }
+    for (_index, _mod) in _mods.iter().enumerate() {
+        for _conflict in &_mod.metadata.conflicts {
+            for (_other_index, _other_mod) in _mods.iter().enumerate() {
+                if _index == _other_index {
+                    continue;
+                }
 
-    _errors.extend(validate_dependencies(_mods, &_table));
-    _errors.extend(validate_conflicts(_mods));
+                if _other_mod.metadata.mod_info.id == _conflict.id {
+                    _invalid[_index] = true;
+                    _invalid[_other_index] = true;
 
-    if !_errors.is_empty() {
-        return mod_resolution_report {
-            load_order: Vec::new(),
-            errors: _errors,
-        };
-    }
-
-    let (_indegree, _dependents) = build_dependency_graph(_mods, &_table);
-
-    match sort_mods(_indegree, _dependents) {
-        Ok(_load_order) => mod_resolution_report {
-            load_order: _load_order,
-            errors: Vec::new(),
-        },
-        Err(_cyclic_mods) => {
-            for _index in _cyclic_mods {
-                _errors.push(mod_resolution_error {
-                    mod_id: _mods[_index].metadata.mod_info.id.clone(),
-                    dependency_id: None,
-                    error_type: mod_resolution_error_type::cyclic_dependency,
-                    message: format!(
-                        "cyclic or blocked dependency: {}",
-                        _mods[_index].metadata.mod_info.id
-                    ),
-                });
-            }
-
-            mod_resolution_report {
-                load_order: Vec::new(),
-                errors: _errors,
+                    _errors.push(mod_resolution_error {
+                        mod_id: _mod.metadata.mod_info.id.clone(),
+                        dependency_id: Some(_conflict.id.clone()),
+                        error_type: mod_resolution_error_type::conflicting_mod,
+                        message: format!(
+                            "mod {} conflicts with installed mod {}",
+                            _mod.metadata.mod_info.id, _conflict.id
+                        ),
+                    });
+                }
             }
         }
     }
+
+    _errors
+}
+
+fn propagate_invalid_dependencies(
+    _mods: &[discovered_mod],
+    _table: &HashMap<String, Vec<usize>>,
+    _invalid: &mut [bool],
+) -> Vec<mod_resolution_error> {
+    let mut _errors = Vec::new();
+
+    loop {
+        let mut _changed = false;
+
+        for (_index, _mod) in _mods.iter().enumerate() {
+            if _invalid[_index] {
+                continue;
+            }
+
+            for _dependency in &_mod.metadata.dependencies {
+                let Some(_indices) = _table.get(&_dependency.id) else {
+                    continue;
+                };
+
+                if _indices.len() != 1 {
+                    continue;
+                }
+
+                let _dependency_index = _indices[0];
+
+                if _invalid[_dependency_index] {
+                    _invalid[_index] = true;
+                    _changed = true;
+
+                    _errors.push(mod_resolution_error {
+                        mod_id: _mod.metadata.mod_info.id.clone(),
+                        dependency_id: Some(_dependency.id.clone()),
+                        error_type: mod_resolution_error_type::missing_dependency,
+                        message: format!("required dependency was skipped: {}", _dependency.id),
+                    });
+
+                    break;
+                }
+            }
+        }
+
+        if !_changed {
+            break;
+        }
+    }
+
+    _errors
 }
 
 fn build_dependency_graph(
     _mods: &[discovered_mod],
     _table: &HashMap<String, Vec<usize>>,
+    _invalid: &[bool],
 ) -> (Vec<usize>, Vec<Vec<usize>>) {
     let mut _indegree = vec![0; _mods.len()];
     let mut _dependents = vec![Vec::new(); _mods.len()];
 
     for (_index, _mod) in _mods.iter().enumerate() {
+        if _invalid[_index] {
+            continue;
+        }
+
         for _dependency in &_mod.metadata.dependencies {
             let Some(_indices) = _table.get(&_dependency.id) else {
                 continue;
@@ -202,6 +236,10 @@ fn build_dependency_graph(
             }
 
             let _dependency_index = _indices[0];
+
+            if _invalid[_dependency_index] {
+                continue;
+            }
 
             _dependents[_dependency_index].push(_index);
             _indegree[_index] += 1;
@@ -214,13 +252,14 @@ fn build_dependency_graph(
 fn sort_mods(
     _indegree: Vec<usize>,
     _dependents: Vec<Vec<usize>>,
-) -> Result<Vec<usize>, Vec<usize>> {
+    _invalid: &[bool],
+) -> (Vec<usize>, Vec<usize>) {
     let mut _queue = VecDeque::new();
     let mut _load_order = Vec::new();
     let mut _indegree = _indegree;
 
     for (_index, _count) in _indegree.iter().enumerate() {
-        if *_count == 0 {
+        if !_invalid[_index] && *_count == 0 {
             _queue.push_back(_index);
         }
     }
@@ -237,44 +276,64 @@ fn sort_mods(
         }
     }
 
-    if _load_order.len() == _indegree.len() {
-        Ok(_load_order)
-    } else {
-        let _cyclic_mods = _indegree
-            .iter()
-            .enumerate()
-            .filter(|(_index, _count)| **_count > 0)
-            .map(|(_index, _)| _index)
-            .collect();
+    let _blocked = _indegree
+        .iter()
+        .enumerate()
+        .filter(|(_index, _count)| !_invalid[*_index] && **_count > 0)
+        .map(|(_index, _)| _index)
+        .collect();
 
-        Err(_cyclic_mods)
-    }
+    (_load_order, _blocked)
 }
 
-fn validate_conflicts(_mods: &[discovered_mod]) -> Vec<mod_resolution_error> {
+pub fn resolve_mods(_mods: &[discovered_mod]) -> mod_resolution_report {
+    let _table = build_mod_table(_mods);
+    let mut _invalid = vec![false; _mods.len()];
     let mut _errors = Vec::new();
 
-    for (_index, _mod) in _mods.iter().enumerate() {
-        for _conflict in &_mod.metadata.conflicts {
-            for (_other_index, _other_mod) in _mods.iter().enumerate() {
-                if _index == _other_index {
-                    continue;
-                }
-
-                if _other_mod.metadata.mod_info.id == _conflict.id {
-                    _errors.push(mod_resolution_error {
-                        mod_id: _mod.metadata.mod_info.id.clone(),
-                        dependency_id: Some(_conflict.id.clone()),
-                        error_type: mod_resolution_error_type::conflicting_mod,
-                        message: format!(
-                            "mod {} conflicts with installed mod {}",
-                            _mod.metadata.mod_info.id, _conflict.id
-                        ),
-                    });
-                }
+    for (_id, _indices) in &_table {
+        if _indices.len() > 1 {
+            for _index in _indices {
+                _invalid[*_index] = true;
             }
+
+            _errors.push(mod_resolution_error {
+                mod_id: _id.clone(),
+                dependency_id: None,
+                error_type: mod_resolution_error_type::duplicate_mod_id,
+                message: format!("duplicate mod ID: {}", _id),
+            });
         }
     }
 
-    _errors
+    _errors.extend(validate_dependencies(_mods, &_table, &mut _invalid));
+    _errors.extend(validate_conflicts(_mods, &mut _invalid));
+    _errors.extend(propagate_invalid_dependencies(
+        _mods,
+        &_table,
+        &mut _invalid,
+    ));
+
+    let (_indegree, _dependents) = build_dependency_graph(_mods, &_table, &_invalid);
+
+    let (_load_order, _blocked) = sort_mods(_indegree, _dependents, &_invalid);
+
+    for _index in _blocked {
+        _invalid[_index] = true;
+
+        _errors.push(mod_resolution_error {
+            mod_id: _mods[_index].metadata.mod_info.id.clone(),
+            dependency_id: None,
+            error_type: mod_resolution_error_type::cyclic_dependency,
+            message: format!(
+                "cyclic or blocked dependency: {}",
+                _mods[_index].metadata.mod_info.id
+            ),
+        });
+    }
+
+    mod_resolution_report {
+        load_order: _load_order,
+        errors: _errors,
+    }
 }

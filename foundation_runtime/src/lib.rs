@@ -8,6 +8,8 @@ use std::path::PathBuf;
 
 pub mod mods;
 pub mod runtime;
+#[cfg(test)]
+mod tests;
 
 #[allow(non_camel_case_types)]
 pub struct runtime_api_impl {
