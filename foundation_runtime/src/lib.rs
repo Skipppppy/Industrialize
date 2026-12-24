@@ -1,12 +1,8 @@
 use abi_stable::prefix_type::PrefixTypeTrait;
-use abi_stable::std_types::{RBox,RResult,RString,RVec};
+use abi_stable::std_types::{RBox, RResult, RString, RVec};
 use foundation_api::{
-    runtime_error,
-    runtime_interface,
-    runtime_interface_TO,
-    runtime_root_module,
-    runtime_root_module_Ref,
-    runtime_shutdown_error,
+    runtime_error, runtime_interface, runtime_interface_TO, runtime_root_module,
+    runtime_root_module_Ref, runtime_shutdown_error,
 };
 use std::path::PathBuf;
 
@@ -19,22 +15,30 @@ pub struct runtime_api_impl {
 }
 
 impl runtime_interface for runtime_api_impl {
-    fn initialize(&mut self,_mods_path: RString) -> RResult<(),runtime_error> {
+    fn initialize(&mut self, _mods_path: RString) -> RResult<(), runtime_error> {
         let _path = PathBuf::from(_mods_path.to_string());
 
-        match runtime::foundation_runtime::initialize(&_path) {
-            Ok(_runtime) => {
-                self._runtime = Some(_runtime);
-                RResult::ROk(())
-            }
+        if self._runtime.is_none() {
+            self._runtime = Some(runtime::foundation_runtime::new());
+        }
+
+        let Some(_runtime) = self._runtime.as_mut() else {
+            return RResult::RErr(runtime_error {
+                _code: 1,
+                _message: RString::from("failed to create runtime"),
+            });
+        };
+
+        match _runtime.initialize(&_path) {
+            Ok(()) => RResult::ROk(()),
             Err(_error) => RResult::RErr(runtime_error {
                 _code: 1,
-                _message: RString::from("failed to initialize runtime"),
+                _message: RString::from(format!("{_error:?}")),
             }),
         }
     }
 
-    fn run(&mut self) -> RResult<(),runtime_error> {
+    fn run(&mut self) -> RResult<(), runtime_error> {
         let Some(_runtime) = self._runtime.as_mut() else {
             return RResult::RErr(runtime_error {
                 _code: 2,
@@ -52,11 +56,15 @@ impl runtime_interface for runtime_api_impl {
     }
 
     fn is_running(&self) -> bool {
-        self._runtime.as_ref().is_some_and(|_runtime| _runtime.is_running())
+        self._runtime
+            .as_ref()
+            .is_some_and(|_runtime| _runtime.is_running())
     }
 
     fn has_finished(&self) -> bool {
-        self._runtime.as_ref().is_some_and(|_runtime| _runtime.has_finished())
+        self._runtime
+            .as_ref()
+            .is_some_and(|_runtime| _runtime.has_finished())
     }
 
     fn shutdown(&mut self) -> RVec<runtime_shutdown_error> {
@@ -64,29 +72,22 @@ impl runtime_interface for runtime_api_impl {
             return RVec::new();
         };
 
-        _runtime.shutdown()
+        _runtime
+            .shutdown_session()
             .into_iter()
-            .map(|(_runtime_id,_error)| runtime_shutdown_error {
-                _runtime_id: _runtime_id.0,
-                _code: 1,
-            })
+            .map(|(_runtime_id, _code)| runtime_shutdown_error { _runtime_id, _code })
             .collect()
     }
 }
 
-pub extern "C" fn create_runtime() -> runtime_interface_TO<'static,RBox<()>> {
+pub extern "C" fn create_runtime() -> runtime_interface_TO<'static, RBox<()>> {
     runtime_interface_TO::from_value(
-        runtime_api_impl {
-            _runtime: None,
-        },
+        runtime_api_impl { _runtime: None },
         abi_stable::sabi_trait::TD_Opaque,
     )
 }
 
 #[abi_stable::export_root_module]
 pub fn get_runtime() -> runtime_root_module_Ref {
-    runtime_root_module {
-        create_runtime,
-    }
-    .leak_into_prefix()
+    runtime_root_module { create_runtime }.leak_into_prefix()
 }

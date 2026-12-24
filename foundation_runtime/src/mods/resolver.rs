@@ -3,6 +3,7 @@ use semver::{Version, VersionReq};
 use std::collections::{HashMap, VecDeque};
 
 #[allow(non_camel_case_types)]
+#[derive(Debug)]
 pub enum mod_resolution_error_type {
     invalid_installed_version,
     missing_dependency,
@@ -14,6 +15,7 @@ pub enum mod_resolution_error_type {
 }
 
 #[allow(non_camel_case_types)]
+#[derive(Debug)]
 pub struct mod_resolution_error {
     pub mod_id: String,
     pub dependency_id: Option<String>,

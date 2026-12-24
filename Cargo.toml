@@ -7,7 +7,8 @@ members = [
     "industrialize",
     "mod_loader_test",
     "foundation_api",
-    "foundation_runtime"
+    "foundation_runtime",
+    "foundation_registry"
 ]
 resolver = "2"
 

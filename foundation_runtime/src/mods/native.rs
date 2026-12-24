@@ -145,14 +145,21 @@ pub fn resolve_native_library_path(
         return Err(native_mod_error::invalid_library_path(_library.to_string()));
     }
 
-    let _mod_root = _mod_path
-        .canonicalize()
-        .map_err(|_error| native_mod_error::library_path_resolution_failed(_error.to_string()))?;
+    let _mod_root = _mod_path.canonicalize().map_err(|_error| {
+        native_mod_error::library_path_resolution_failed(format!(
+            "mod directory '{}': {}",
+            _mod_path.display(),
+            _error
+        ))
+    })?;
 
-    let _resolved_path = _mod_root
-        .join(_library_path)
-        .canonicalize()
-        .map_err(|_error| native_mod_error::library_path_resolution_failed(_error.to_string()))?;
+    let _library_full_path = _mod_root.join(_library_path);
+    let _resolved_path = _library_full_path.canonicalize().map_err(|_error| {
+        native_mod_error::library_path_resolution_failed(format!(
+            "library '{}': {}",
+            _library, _error
+        ))
+    })?;
 
     if !_resolved_path.starts_with(&_mod_root) {
         return Err(native_mod_error::library_path_outside_mod);

@@ -7,6 +7,7 @@ use crate::mods::resolver::{mod_resolution_error, resolve_mods};
 use std::path::Path;
 
 #[allow(non_camel_case_types)]
+#[derive(Debug)]
 pub enum mod_loading_error {
     base_mod_missing,
     resolution_failed(Vec<mod_resolution_error>),

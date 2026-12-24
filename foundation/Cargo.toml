@@ -1,7 +1,6 @@
 [package]
 name = "foundation"
 edition = "2024"
-license.workspace = true
 version.workspace = true
 
 [dependencies]

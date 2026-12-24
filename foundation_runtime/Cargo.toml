@@ -1,7 +1,6 @@
 [package]
 name = "foundation_runtime"
 edition.workspace = true
-license.workspace = true
 version.workspace = true
 
 [dependencies]

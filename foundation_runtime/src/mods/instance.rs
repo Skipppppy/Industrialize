@@ -4,6 +4,7 @@ use crate::mods::runtime::mod_runtime_id_allocator;
 use std::collections::HashMap;
 
 #[allow(non_camel_case_types)]
+#[derive(Debug)]
 pub enum mod_instance_error {
     runtime_id_exhausted,
     multiple_instances_not_allowed,

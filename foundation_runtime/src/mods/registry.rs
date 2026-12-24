@@ -4,6 +4,7 @@ use crate::mods::runtime::mod_runtime_id;
 use std::collections::HashMap;
 
 #[allow(non_camel_case_types)]
+#[derive(Debug)]
 pub enum mod_registry_error {
     duplicate_runtime_id,
     duplicate_command_namespace,
