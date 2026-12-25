@@ -1,4 +1,3 @@
-
 use crate::mods::discovery::{discover_mods, discovered_mod};
 use crate::mods::instance::mod_instance_factory;
 use crate::mods::loaded::loaded_mod;
@@ -67,10 +66,7 @@ fn resolver_loads_dependencies_first() {
         version: ">=0.0.1".to_string(),
     });
 
-    let _mods = vec![
-        _discovered(_addon),
-        _discovered(_metadata("industrialize")),
-    ];
+    let _mods = vec![_discovered(_addon), _discovered(_metadata("industrialize"))];
 
     let _report = resolve_mods(&_mods);
 
@@ -86,10 +82,7 @@ fn resolver_rejects_missing_required_dependency() {
         version: "*".to_string(),
     });
 
-    let _mods = vec![
-        _discovered(_metadata("industrialize")),
-        _discovered(_addon),
-    ];
+    let _mods = vec![_discovered(_metadata("industrialize")), _discovered(_addon)];
 
     let _report = resolve_mods(&_mods);
 
@@ -110,10 +103,7 @@ fn resolver_allows_missing_optional_dependency() {
         version: "*".to_string(),
     });
 
-    let _mods = vec![
-        _discovered(_metadata("industrialize")),
-        _discovered(_addon),
-    ];
+    let _mods = vec![_discovered(_metadata("industrialize")), _discovered(_addon)];
 
     let _report = resolve_mods(&_mods);
 

@@ -1,5 +1,6 @@
+use abi_stable::external_types::RMutex;
 use abi_stable::library::RootModule;
-use abi_stable::std_types::{RBox, RResult, RString, RVec};
+use abi_stable::std_types::{RArc, RBox, RResult, RString, RVec};
 use foundation_api::{
     registry_root_module_Ref, runtime_error, runtime_interface, runtime_interface_TO,
     runtime_root_module_Ref, runtime_shutdown_error,
@@ -133,14 +134,19 @@ impl foundation_coordinator {
 }
 
 impl runtime_interface for foundation_coordinator {
-    fn initialize(&mut self, _mods_path: RString) -> RResult<(), runtime_error> {
+    fn initialize(
+        &mut self,
+        _mods_path: RString,
+        _stop_requested: RArc<RMutex<bool>>,
+    ) -> RResult<(), runtime_error> {
         let Some(_runtime) = self._runtime.as_mut() else {
             return RResult::RErr(runtime_error {
                 _code: 1,
                 _message: RString::from("runtime is not loaded"),
             });
         };
-        _runtime.runtime.initialize(_mods_path)
+
+        _runtime.runtime.initialize(_mods_path, _stop_requested)
     }
 
     fn run(&mut self) -> RResult<(), runtime_error> {
@@ -150,6 +156,7 @@ impl runtime_interface for foundation_coordinator {
                 _message: RString::from("runtime is not loaded"),
             });
         };
+
         _runtime.runtime.run()
     }
 
@@ -169,6 +176,7 @@ impl runtime_interface for foundation_coordinator {
         let Some(_runtime) = self._runtime.as_mut() else {
             return RVec::new();
         };
+
         _runtime.runtime.shutdown()
     }
 }

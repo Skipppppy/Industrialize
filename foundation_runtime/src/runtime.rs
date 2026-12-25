@@ -1,6 +1,8 @@
 pub mod app;
 pub mod session;
 
+use abi_stable::external_types::RMutex;
+use abi_stable::std_types::RArc;
 use app::app_runtime;
 use session::{foundation_runtime_error, game_session};
 use std::path::Path;
@@ -8,6 +10,7 @@ use std::path::Path;
 #[allow(non_camel_case_types)]
 pub struct foundation_runtime {
     _pending_session: Option<game_session>,
+    _stop_requested: RArc<RMutex<bool>>,
     _running: bool,
     _finished: bool,
     _shutdown: bool,
@@ -18,6 +21,7 @@ impl foundation_runtime {
     pub fn new() -> Self {
         Self {
             _pending_session: None,
+            _stop_requested: RArc::new(RMutex::new(false)),
             _running: false,
             _finished: false,
             _shutdown: false,
@@ -25,7 +29,11 @@ impl foundation_runtime {
         }
     }
 
-    pub fn initialize(&mut self, _mods_path: &Path) -> Result<(), foundation_runtime_error> {
+    pub fn initialize(
+        &mut self,
+        _mods_path: &Path,
+        _stop_requested: RArc<RMutex<bool>>,
+    ) -> Result<(), foundation_runtime_error> {
         if self._shutdown {
             return Err(foundation_runtime_error::runtime_stopped);
         }
@@ -38,6 +46,7 @@ impl foundation_runtime {
             return Err(foundation_runtime_error::session_already_initialized);
         }
 
+        self._stop_requested = _stop_requested;
         self._pending_session = Some(game_session::load(_mods_path)?);
 
         Ok(())
@@ -68,7 +77,7 @@ impl foundation_runtime {
         self._running = true;
         self._finished = false;
 
-        self._shutdown_errors = app_runtime::run(_session);
+        self._shutdown_errors = app_runtime::run(_session, self._stop_requested.clone());
 
         self._running = false;
         self._finished = true;

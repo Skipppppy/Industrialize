@@ -1,17 +1,21 @@
 #![allow(non_camel_case_types)]
 #![allow(non_upper_case_globals)]
 
-use crate::command::_enter_key;
+use crate::command::{_enter_key, game_process};
 use crate::menu::_draw_main_menu;
 use crate::settings::{
     _change_setting, _draw_settings_menu, _get_settings_count, _get_settings_rows, _move_selection,
     _settings_columns,
 };
-use abi_stable::std_types::RBox;
+use abi_stable::external_types::RMutex;
+use abi_stable::std_types::{RArc, RBox};
 use crossterm::event;
 use foundation_api::runtime_interface_TO;
-use std::io::Write;
-use std::process::{Child, Command, Stdio};
+use ipc::message::{ipc_auth_token, ipc_command, ipc_error, ipc_game_status, ipc_response};
+use ipc::transport::{authenticate_client, connect, receive_message, send_message};
+use std::io::BufReader;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
 mod command;
@@ -30,6 +34,11 @@ pub enum SettingsState {
     Edit,
 }
 
+const IPC_STARTING: u8 = 0;
+const IPC_RUNNING: u8 = 1;
+const IPC_STOPPING: u8 = 2;
+const IPC_STOPPED: u8 = 3;
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _arguments = std::env::args().skip(1).collect::<Vec<_>>();
 
@@ -41,11 +50,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         let _mods_path = _arguments.get(_mods_index + 1).ok_or("missing mods path")?;
 
-        return _run_game(std::path::Path::new(_mods_path));
+        let _ipc_index = _arguments
+            .iter()
+            .position(|_arg| _arg == "--ipc")
+            .ok_or("missing --ipc argument")?;
+
+        let _ipc_name = _arguments
+            .get(_ipc_index + 1)
+            .ok_or("missing IPC channel name")?;
+
+        return _run_game(std::path::Path::new(_mods_path), _ipc_name);
     }
 
     let mut _output = Vec::<String>::new();
-    let mut _child: Option<Child> = None;
+    let mut _child: Option<game_process> = None;
 
     let _config_path = std::env::current_exe()?
         .parent()
@@ -73,7 +91,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         loop {
             if let Some(_current_child) = _child.as_mut() {
-                match _current_child.try_wait() {
+                match _current_child._child.try_wait() {
                     Ok(Some(_status)) => {
                         _child = None;
                         _output.push("game process finished".to_string());
@@ -270,18 +288,83 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     crossterm::execute!(std::io::stdout(), event::DisableMouseCapture)?;
 
     _result?;
-
     _stop_result?;
 
     Ok(())
 }
 
-fn _run_game(_mods_path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let _foundation = foundation_loader::load_foundation()?;
-    let mut _runtime: Option<runtime_interface_TO<'static, RBox<()>>> = None;
+fn _run_game(
+    _mods_path: &std::path::Path,
+    _ipc_name: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut _stdin = BufReader::new(std::io::stdin());
 
+    let _token: ipc_auth_token = receive_message(&mut _stdin)?;
+
+    let mut _stream = connect(_ipc_name)?;
+    authenticate_client(&mut _stream, &_token)?;
+
+    let _stop_requested = RArc::new(RMutex::new(false));
+    let _ipc_state = Arc::new(AtomicU8::new(IPC_STARTING));
+
+    let _thread_stop = _stop_requested.clone();
+    let _thread_state = Arc::clone(&_ipc_state);
+
+    std::thread::Builder::new()
+        .name("industrialize-ipc".to_string())
+        .spawn(move || {
+            let mut _reader = BufReader::new(_stream);
+
+            loop {
+                let _command: ipc_command = match receive_message(&mut _reader) {
+                    Ok(_command) => _command,
+                    Err(_) => {
+                        let _state = _thread_state.load(Ordering::Acquire);
+
+                        if _state != IPC_STOPPING && _state != IPC_STOPPED {
+                            *_thread_stop.lock() = true;
+                            _thread_state.store(IPC_STOPPING, Ordering::Release);
+                        }
+
+                        break;
+                    }
+                };
+
+                let _response = match _command {
+                    ipc_command::ping => ipc_response::pong,
+                    ipc_command::status => {
+                        let _status = match _thread_state.load(Ordering::Acquire) {
+                            IPC_STARTING => ipc_game_status::starting,
+                            IPC_RUNNING => ipc_game_status::running,
+                            IPC_STOPPING => ipc_game_status::stopping,
+                            _ => ipc_game_status::stopped,
+                        };
+
+                        ipc_response::status(_status)
+                    }
+                    ipc_command::stop | ipc_command::shutdown => {
+                        let _state = _thread_state.load(Ordering::Acquire);
+
+                        if _state == IPC_STOPPING || _state == IPC_STOPPED {
+                            ipc_response::rejected(ipc_error::already_stopping)
+                        } else {
+                            *_thread_stop.lock() = true;
+                            _thread_state.store(IPC_STOPPING, Ordering::Release);
+                            ipc_response::accepted
+                        }
+                    }
+                };
+
+                if send_message(_reader.get_mut(), &_response).is_err() {
+                    break;
+                }
+            }
+        })?;
+
+    let _foundation = foundation_loader::load_foundation()?;
     let _new_runtime = _foundation.create_runtime()?;
-    _runtime = Some(_new_runtime);
+
+    let mut _runtime: Option<runtime_interface_TO<'static, RBox<()>>> = Some(_new_runtime);
 
     let _mods_path = abi_stable::std_types::RString::from(_mods_path.to_string_lossy().to_string());
 
@@ -289,9 +372,11 @@ fn _run_game(_mods_path: &std::path::Path) -> Result<(), Box<dyn std::error::Err
         return Err("runtime is unavailable".into());
     };
 
-    match _runtime.initialize(_mods_path) {
+    match _runtime.initialize(_mods_path, _stop_requested.clone()) {
         abi_stable::std_types::RResult::ROk(()) => {}
         abi_stable::std_types::RResult::RErr(_error) => {
+            _ipc_state.store(IPC_STOPPED, Ordering::Release);
+
             return Err(format!(
                 "game initialization failed [{}]: {}",
                 _error._code, _error._message,
@@ -300,6 +385,15 @@ fn _run_game(_mods_path: &std::path::Path) -> Result<(), Box<dyn std::error::Err
         }
     }
 
+    _ipc_state
+        .compare_exchange(
+            IPC_STARTING,
+            IPC_RUNNING,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        )
+        .ok();
+
     let _run_result = match _runtime.run() {
         abi_stable::std_types::RResult::ROk(()) => Ok(()),
         abi_stable::std_types::RResult::RErr(_error) => Err(format!(
@@ -307,6 +401,8 @@ fn _run_game(_mods_path: &std::path::Path) -> Result<(), Box<dyn std::error::Err
             _error._code, _error._message,
         )),
     };
+
+    _ipc_state.store(IPC_STOPPING, Ordering::Release);
 
     let _shutdown_errors = _runtime.shutdown();
 
@@ -317,36 +413,43 @@ fn _run_game(_mods_path: &std::path::Path) -> Result<(), Box<dyn std::error::Err
         );
     }
 
+    _ipc_state.store(IPC_STOPPED, Ordering::Release);
+
     _run_result?;
 
     Ok(())
 }
 
-fn _stop_game(_child: &mut Option<Child>) -> Result<(), Box<dyn std::error::Error>> {
+fn _stop_game(_child: &mut Option<game_process>) -> Result<(), Box<dyn std::error::Error>> {
     let Some(_current_child) = _child.as_mut() else {
         return Ok(());
     };
 
-    if let Some(_stdin) = _current_child.stdin.as_mut() {
-        let _ = _stdin.write_all(&[1]);
-        let _ = _stdin.flush();
+    let _stop_request = send_message(&mut _current_child._stream, &ipc_command::stop);
+
+    if _stop_request.is_ok() {
+        let mut _reader = BufReader::new(&mut _current_child._stream);
+        let _response: std::io::Result<ipc_response> = receive_message(&mut _reader);
+
+        if let Ok(ipc_response::accepted) = _response {}
     }
 
     let _deadline = Instant::now() + Duration::from_secs(10);
 
     loop {
-        match _current_child.try_wait() {
+        match _current_child._child.try_wait() {
             Ok(Some(_status)) => {
                 *_child = None;
                 return Ok(());
             }
             Ok(None) => {
                 if Instant::now() >= _deadline {
-                    _current_child.kill()?;
-                    _current_child.wait()?;
+                    _current_child._child.kill()?;
+                    _current_child._child.wait()?;
                     *_child = None;
                     return Ok(());
                 }
+
                 std::thread::sleep(Duration::from_millis(50));
             }
             Err(_error) => {

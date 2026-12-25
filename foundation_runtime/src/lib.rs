@@ -1,5 +1,6 @@
+use abi_stable::external_types::RMutex;
 use abi_stable::prefix_type::PrefixTypeTrait;
-use abi_stable::std_types::{RBox, RResult, RString, RVec};
+use abi_stable::std_types::{RArc, RBox, RResult, RString, RVec};
 use foundation_api::{
     runtime_error, runtime_interface, runtime_interface_TO, runtime_root_module,
     runtime_root_module_Ref, runtime_shutdown_error,
@@ -17,7 +18,11 @@ pub struct runtime_api_impl {
 }
 
 impl runtime_interface for runtime_api_impl {
-    fn initialize(&mut self, _mods_path: RString) -> RResult<(), runtime_error> {
+    fn initialize(
+        &mut self,
+        _mods_path: RString,
+        _stop_requested: RArc<RMutex<bool>>,
+    ) -> RResult<(), runtime_error> {
         let _path = PathBuf::from(_mods_path.to_string());
 
         if self._runtime.is_none() {
@@ -31,7 +36,7 @@ impl runtime_interface for runtime_api_impl {
             });
         };
 
-        match _runtime.initialize(&_path) {
+        match _runtime.initialize(&_path, _stop_requested) {
             Ok(()) => RResult::ROk(()),
             Err(_error) => RResult::RErr(runtime_error {
                 _code: 1,

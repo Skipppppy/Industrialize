@@ -1,5 +1,6 @@
+use abi_stable::external_types::RMutex;
 use abi_stable::library::RootModule;
-use abi_stable::std_types::{RBox, RResult, RString, RVec};
+use abi_stable::std_types::{RArc, RBox, RResult, RString, RVec};
 use abi_stable::{StableAbi, sabi_trait};
 
 #[allow(non_camel_case_types)]
@@ -70,7 +71,12 @@ pub struct runtime_shutdown_error {
 #[allow(non_camel_case_types)]
 #[sabi_trait]
 pub trait runtime_interface: Send + Sync {
-    fn initialize(&mut self, _mods_path: RString) -> RResult<(), runtime_error>;
+    fn initialize(
+        &mut self,
+        _mods_path: RString,
+        _stop_requested: RArc<RMutex<bool>>,
+    ) -> RResult<(), runtime_error>;
+
     fn run(&mut self) -> RResult<(), runtime_error>;
     fn is_running(&self) -> bool;
     fn has_finished(&self) -> bool;
