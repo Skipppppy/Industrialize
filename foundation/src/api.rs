@@ -1,8 +1,14 @@
+
 use abi_stable::prefix_type::PrefixTypeTrait;
-use abi_stable::std_types::{RBox, RResult, RString, RVec};
+use abi_stable::std_types::{RBox, RResult, RString};
 use foundation_api::{
-    foundation_interface, foundation_interface_TO, foundation_root_module,
-    foundation_root_module_Ref, foundation_version, runtime_error, runtime_interface_TO,
+    coordinator_interface_TO,
+    foundation_interface,
+    foundation_interface_TO,
+    foundation_root_module,
+    foundation_root_module_Ref,
+    foundation_version,
+    runtime_error,
 };
 
 use crate::coordinator;
@@ -19,8 +25,8 @@ pub fn get_foundation() -> foundation_root_module_Ref {
     .leak_into_prefix()
 }
 
-pub extern "C" fn create_runtime() -> RResult<runtime_interface_TO<'static, RBox<()>>, runtime_error>
-{
+pub extern "C" fn create_runtime(
+) -> RResult<coordinator_interface_TO<'static, RBox<()>>, runtime_error> {
     let mut _coordinator = coordinator::foundation_coordinator::new();
 
     if let Err(_error) = _coordinator.load_runtime() {
@@ -30,7 +36,7 @@ pub extern "C" fn create_runtime() -> RResult<runtime_interface_TO<'static, RBox
         });
     }
 
-    RResult::ROk(runtime_interface_TO::from_value(
+    RResult::ROk(coordinator_interface_TO::from_value(
         _coordinator,
         abi_stable::sabi_trait::TD_Opaque,
     ))
@@ -46,7 +52,10 @@ impl foundation_interface for foundation_api_impl {
 }
 
 pub fn create_api() -> foundation_interface_TO<'static, RBox<()>> {
-    foundation_interface_TO::from_value(foundation_api_impl, abi_stable::sabi_trait::TD_Opaque)
+    foundation_interface_TO::from_value(
+        foundation_api_impl,
+        abi_stable::sabi_trait::TD_Opaque,
+    )
 }
 
 pub extern "C" fn get_version() -> foundation_version {

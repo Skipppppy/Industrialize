@@ -10,7 +10,7 @@ use crate::settings::{
 use abi_stable::external_types::RMutex;
 use abi_stable::std_types::{RArc, RBox};
 use crossterm::event;
-use foundation_api::runtime_interface_TO;
+use foundation_api::coordinator_interface_TO;
 use ipc::message::{ipc_auth_token, ipc_command, ipc_error, ipc_game_status, ipc_response};
 use ipc::transport::{authenticate_client, connect, receive_message, send_message};
 use std::io::BufReader;
@@ -364,7 +364,7 @@ fn _run_game(
     let _foundation = foundation_loader::load_foundation()?;
     let _new_runtime = _foundation.create_runtime()?;
 
-    let mut _runtime: Option<runtime_interface_TO<'static, RBox<()>>> = Some(_new_runtime);
+    let mut _runtime: Option<coordinator_interface_TO<'static, RBox<()>>> = Some(_new_runtime);
 
     let _mods_path = abi_stable::std_types::RString::from(_mods_path.to_string_lossy().to_string());
 

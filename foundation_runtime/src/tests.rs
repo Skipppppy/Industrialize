@@ -2,7 +2,6 @@ use crate::mods::discovery::{discover_mods, discovered_mod};
 use crate::mods::instance::mod_instance_factory;
 use crate::mods::loaded::loaded_mod;
 use crate::mods::loader::{load_mods, mod_loading_error};
-use crate::mods::registry::{mod_registry, mod_registry_error};
 use crate::mods::resolver::{mod_resolution_error_type, resolve_mods};
 use crate::mods::runtime::mod_runtime_id;
 use mod_api::compatibility::mod_compatibility;
@@ -183,96 +182,6 @@ fn resolver_rejects_cyclic_dependencies() {
             mod_resolution_error_type::cyclic_dependency
         )
     }));
-}
-
-#[test]
-fn registry_registers_and_finds_mods() {
-    let _metadata = _metadata("industrialize");
-
-    let _loaded = loaded_mod {
-        runtime_id: mod_runtime_id(0),
-        path: PathBuf::from("industrialize"),
-        metadata: _metadata,
-        command_namespace: "industrialize".to_string(),
-        native: None,
-    };
-
-    let mut _registry = mod_registry::new();
-
-    assert!(_registry.register(_loaded).is_ok());
-    assert_eq!(_registry.len(), 1);
-    assert!(_registry.get_by_namespace("industrialize").is_some());
-    assert!(_registry.get_by_runtime_id(mod_runtime_id(0)).is_some());
-}
-
-#[test]
-fn registry_rejects_duplicate_runtime_id() {
-    let mut _registry = mod_registry::new();
-
-    let _first = loaded_mod {
-        runtime_id: mod_runtime_id(1),
-        path: PathBuf::from("first"),
-        metadata: _metadata("first"),
-        command_namespace: "first".to_string(),
-        native: None,
-    };
-
-    let _second = loaded_mod {
-        runtime_id: mod_runtime_id(1),
-        path: PathBuf::from("second"),
-        metadata: _metadata("second"),
-        command_namespace: "second".to_string(),
-        native: None,
-    };
-
-    assert!(_registry.register(_first).is_ok());
-    assert!(matches!(
-        _registry.register(_second),
-        Err(mod_registry_error::duplicate_runtime_id)
-    ));
-}
-
-#[test]
-fn registry_shutdown_order_is_reversed() {
-    let mut _registry = mod_registry::new();
-
-    for _id in 0..3 {
-        let _loaded = loaded_mod {
-            runtime_id: mod_runtime_id(_id),
-            path: PathBuf::from(format!("mod_{}", _id)),
-            metadata: _metadata(&format!("mod_{}", _id)),
-            command_namespace: format!("mod_{}", _id),
-            native: None,
-        };
-
-        _registry.register(_loaded).unwrap();
-    }
-
-    assert_eq!(
-        _registry.shutdown_order(),
-        vec![mod_runtime_id(2), mod_runtime_id(1), mod_runtime_id(0)]
-    );
-}
-
-#[test]
-fn registry_unregister_removes_mod() {
-    let mut _registry = mod_registry::new();
-
-    _registry
-        .register(loaded_mod {
-            runtime_id: mod_runtime_id(1),
-            path: PathBuf::from("addon"),
-            metadata: _metadata("addon"),
-            command_namespace: "addon".to_string(),
-            native: None,
-        })
-        .unwrap();
-
-    let _removed = _registry.unregister(mod_runtime_id(1));
-
-    assert!(_removed.is_some());
-    assert!(_registry.is_empty());
-    assert!(_registry.get_by_namespace("addon").is_none());
 }
 
 #[test]

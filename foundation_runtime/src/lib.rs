@@ -1,14 +1,21 @@
+
 use abi_stable::external_types::RMutex;
 use abi_stable::prefix_type::PrefixTypeTrait;
 use abi_stable::std_types::{RArc, RBox, RResult, RString, RVec};
 use foundation_api::{
-    runtime_error, runtime_interface, runtime_interface_TO, runtime_root_module,
-    runtime_root_module_Ref, runtime_shutdown_error,
+    registry_interface_TO,
+    runtime_error,
+    runtime_interface,
+    runtime_interface_TO,
+    runtime_root_module,
+    runtime_root_module_Ref,
+    runtime_shutdown_error,
 };
 use std::path::PathBuf;
 
 pub mod mods;
 pub mod runtime;
+
 #[cfg(test)]
 mod tests;
 
@@ -22,6 +29,7 @@ impl runtime_interface for runtime_api_impl {
         &mut self,
         _mods_path: RString,
         _stop_requested: RArc<RMutex<bool>>,
+        _registry: registry_interface_TO<'static, RBox<()>>,
     ) -> RResult<(), runtime_error> {
         let _path = PathBuf::from(_mods_path.to_string());
 
@@ -36,7 +44,7 @@ impl runtime_interface for runtime_api_impl {
             });
         };
 
-        match _runtime.initialize(&_path, _stop_requested) {
+        match _runtime.initialize(&_path, _stop_requested, _registry) {
             Ok(()) => RResult::ROk(()),
             Err(_error) => RResult::RErr(runtime_error {
                 _code: 1,
@@ -82,14 +90,19 @@ impl runtime_interface for runtime_api_impl {
         _runtime
             .shutdown_session()
             .into_iter()
-            .map(|(_runtime_id, _code)| runtime_shutdown_error { _runtime_id, _code })
+            .map(|(_runtime_id, _code)| runtime_shutdown_error {
+                _runtime_id,
+                _code,
+            })
             .collect()
     }
 }
 
 pub extern "C" fn create_runtime() -> runtime_interface_TO<'static, RBox<()>> {
     runtime_interface_TO::from_value(
-        runtime_api_impl { _runtime: None },
+        runtime_api_impl {
+            _runtime: None,
+        },
         abi_stable::sabi_trait::TD_Opaque,
     )
 }

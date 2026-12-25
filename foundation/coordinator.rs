@@ -1,9 +1,15 @@
+
 use abi_stable::external_types::RMutex;
 use abi_stable::library::RootModule;
 use abi_stable::std_types::{RArc, RBox, RResult, RString, RVec};
 use foundation_api::{
-    registry_root_module_Ref, runtime_error, runtime_interface, runtime_interface_TO,
-    runtime_root_module_Ref, runtime_shutdown_error,
+    coordinator_interface,
+    registry_interface_TO,
+    registry_root_module_Ref,
+    runtime_error,
+    runtime_interface_TO,
+    runtime_root_module_Ref,
+    runtime_shutdown_error,
 };
 
 #[allow(non_camel_case_types)]
@@ -23,6 +29,7 @@ pub struct runtime_loader {
 #[allow(non_camel_case_types)]
 pub struct registry_loader {
     pub _module: registry_root_module_Ref,
+    pub _registry: Option<registry_interface_TO<'static, RBox<()>>>,
 }
 
 #[allow(non_camel_case_types)]
@@ -36,10 +43,12 @@ pub fn load_runtime() -> Result<runtime_loader, Box<dyn std::error::Error>> {
     let _exe_dir = _exe_path
         .parent()
         .ok_or("failed to locate launcher directory")?;
+
     let _runtime_path = _exe_dir
         .join("foundation")
         .join("lib")
         .join("foundation_runtime.dll");
+
     let _module = runtime_root_module_Ref::load_from_file(&_runtime_path)?;
     let _create_runtime = _module.create_runtime();
     let _runtime = _create_runtime();
@@ -63,7 +72,10 @@ impl foundation_coordinator {
     pub fn load_runtime(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let _runtime = load_runtime()?;
 
-        self.register_subsystem(String::from("foundation_runtime"), _runtime._path.clone())?;
+        self.register_subsystem(
+            String::from("foundation_runtime"),
+            _runtime._path.clone(),
+        )?;
 
         self._runtime = Some(_runtime);
         self.load_registry()?;
@@ -76,12 +88,14 @@ impl foundation_coordinator {
         let _exe_dir = _exe_path
             .parent()
             .ok_or("failed to locate launcher directory")?;
+
         let _registry_path = _exe_dir
             .join("foundation")
             .join("lib")
             .join("foundation_registry.dll");
 
         let _module = registry_root_module_Ref::load_from_file(&_registry_path)?;
+
         let _get_version = _module.get_version();
         let _version = _get_version();
 
@@ -90,14 +104,24 @@ impl foundation_coordinator {
                 std::io::ErrorKind::InvalidData,
                 format!(
                     "incompatible registry ABI version: {}.{}",
-                    _version._major, _version._minor
+                    _version._major,
+                    _version._minor
                 ),
             )));
         }
 
-        self.register_subsystem(String::from("foundation_registry"), _registry_path)?;
+        let _create_registry = _module.create_registry();
+        let _registry = _create_registry();
 
-        self._registry = Some(registry_loader { _module });
+        self.register_subsystem(
+            String::from("foundation_registry"),
+            _registry_path,
+        )?;
+
+        self._registry = Some(registry_loader {
+            _module,
+            _registry: Some(_registry),
+        });
 
         Ok(())
     }
@@ -127,13 +151,16 @@ impl foundation_coordinator {
             )));
         }
 
-        self._subsystems.push(loaded_subsystem { _id, _path });
+        self._subsystems.push(loaded_subsystem {
+            _id,
+            _path,
+        });
 
         Ok(())
     }
 }
 
-impl runtime_interface for foundation_coordinator {
+impl coordinator_interface for foundation_coordinator {
     fn initialize(
         &mut self,
         _mods_path: RString,
@@ -146,7 +173,25 @@ impl runtime_interface for foundation_coordinator {
             });
         };
 
-        _runtime.runtime.initialize(_mods_path, _stop_requested)
+        let Some(_registry_loader) = self._registry.as_mut() else {
+            return RResult::RErr(runtime_error {
+                _code: 2,
+                _message: RString::from("registry is not loaded"),
+            });
+        };
+
+        let Some(_registry) = _registry_loader._registry.take() else {
+            return RResult::RErr(runtime_error {
+                _code: 3,
+                _message: RString::from("registry is already initialized"),
+            });
+        };
+
+        _runtime.runtime.initialize(
+            _mods_path,
+            _stop_requested,
+            _registry,
+        )
     }
 
     fn run(&mut self) -> RResult<(), runtime_error> {

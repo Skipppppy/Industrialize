@@ -2,7 +2,8 @@ pub mod app;
 pub mod session;
 
 use abi_stable::external_types::RMutex;
-use abi_stable::std_types::RArc;
+use abi_stable::std_types::{RArc, RBox};
+use foundation_api::registry_interface_TO;
 use app::app_runtime;
 use session::{foundation_runtime_error, game_session};
 use std::path::Path;
@@ -33,6 +34,7 @@ impl foundation_runtime {
         &mut self,
         _mods_path: &Path,
         _stop_requested: RArc<RMutex<bool>>,
+        _registry: registry_interface_TO<'static, RBox<()>>,
     ) -> Result<(), foundation_runtime_error> {
         if self._shutdown {
             return Err(foundation_runtime_error::runtime_stopped);
@@ -47,7 +49,7 @@ impl foundation_runtime {
         }
 
         self._stop_requested = _stop_requested;
-        self._pending_session = Some(game_session::load(_mods_path)?);
+        self._pending_session = Some(game_session::load(_mods_path, _registry)?);
 
         Ok(())
     }
