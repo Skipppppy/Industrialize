@@ -1,0 +1,11 @@
+[package]
+name = "foundation_registry"
+version = "0.0.1"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+foundation_api = { path = "../foundation_api" }
+abi_stable = "0.11"

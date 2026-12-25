@@ -1,4 +1,4 @@
-use std::path::Path;
+/*use std::path::Path;
 
 #[cfg(target_os = "linux")]
 #[path = "installer/linux.rs"]
@@ -10,4 +10,4 @@ mod platform;
 
 pub(crate) fn _start_install(_archive: &Path) -> Result<(), String> {
     platform::_start_install(_archive)
-}
+} */

@@ -1,141 +1,219 @@
 # Industrialize
 
-**Industrialize** is an open-source game project focused on exploration, survival, simulation, and building.
+## Русский
 
-The project is being developed publicly. Its source code is available for developers who want to study the project, contribute, create modifications, or work with the codebase.
+### Что это такое
 
-## Availability
+Industrialize — разрабатываемая игра на Rust с использованием игрового движка Bevy. Проект разделяет Launcher, Foundation, общую симуляционную библиотеку и модификации. Игра рассчитана на Windows и Linux.
 
-Industrialize will have two distribution versions:
+### Сборка
 
-### itch.io — Free Version
+**Требования:**
+- Windows или Linux.
+- Установленный Rust toolchain с Cargo.
+- Git.
 
-The free version will include:
+Из корневой папки репозитория выполните:
 
-- Tutorial
-- Main Game
-- Local Co-op
-- Modding Support
+```bash
+cargo build --release --workspace
+```
 
-These features will remain available for free on itch.io.
+Собранные файлы появятся в `target/release/`.
 
-### Steam — Full Release
+Основные файлы сборки:
 
-A full release is planned for Steam.
+| Компонент | Windows | Linux |
+|---|---|---|
+| Launcher | `launcher.exe` | `launcher` |
+| Foundation | `foundation.dll` | `libfoundation.so` |
+| Foundation Runtime | `foundation_runtime.dll` | `libfoundation_runtime.so` |
+| Foundation Registry | `foundation_registry.dll` | `libfoundation_registry.so` |
+| Industrialize Base Mod | `industrialize.dll` | `libindustrialize.so` |
 
-The Steam version will be the main commercial release of Industrialize.
+Для проверки проекта выполните:
 
-The open-source development process is also intended to make it possible for developers to work with the game's code and create code-based modifications for the Steam version.
+```bash
+cargo test --workspace
+```
 
-## Open Source
+### Структура установленной игры
 
-Industrialize is developed with an open-source approach.
+После сборки файлы необходимо разместить в папке игры.
 
-The repository is intended for:
+Пример для Windows:
 
-- Learning from the game's source code
-- Community contributions
-- Bug fixes and improvements
-- Creating mods and custom content
-- Developing code-based extensions for the game
-- Experimenting with the game's systems and architecture
+```text
+Industrialize/
+├── launcher.exe
+├── config.toml
+├── foundation/
+│   ├── foundation.dll
+│   └── lib/
+│       ├── foundation_runtime.dll
+│       ├── foundation_registry.dll
+│       └── другие необходимые DLL
+├── modification/
+│   └── industrialize/
+│       ├── mod.toml
+│       ├── industrialize.dll
+│       └── assets/
+└── profiles/
+```
 
-You are welcome to explore the source code and contribute to the project.
+Пример для Linux:
 
-## Modifications and Forks
+```text
+Industrialize/
+├── launcher
+├── config.toml
+├── foundation/
+│   ├── libfoundation.so
+│   └── lib/
+│       ├── libfoundation_runtime.so
+│       ├── libfoundation_registry.so
+│       └── другие необходимые .so
+├── modification/
+│   └── industrialize/
+│       ├── mod.toml
+│       ├── libindustrialize.so
+│       └── assets/
+└── profiles/
+```
 
-You are allowed to create modifications, forks, and derivative projects based on the source code, subject to the MIT License.
+Назначение папок и файлов:
 
-Community developers are welcome to:
+- `launcher.exe` / `launcher` — точка входа приложения.
+- `foundation/` — основная библиотека Foundation.
+- `foundation/lib/` — библиотеки подсистем Foundation и необходимые им динамические библиотеки.
+- `modification/` — установленные модификации. Каждая модификация располагается в отдельной папке и содержит `mod.toml`, а при необходимости — Native-библиотеку и `assets/`.
+- `config.toml` — конфигурация приложения.
+- `profiles/` — папка профилей.
 
-- Create independent versions of the game
-- Modify existing mechanics and systems
-- Add new gameplay features
-- Create custom tools and extensions
-- Distribute modified versions of the source code
+Исходный код Base Mod находится в каталоге `industrialize/` репозитория. Для установки скопируйте `mod.toml` и `assets/` в `modification/industrialize/`, а собранную Native-библиотеку поместите туда же.
 
-Modified projects should clearly indicate that they are unofficial and identify the original Industrialize project.
+Исходную папку `src/` копировать в установленную игру не нужно.
 
-## Attribution
+### Лицензия
 
-When redistributing the source code or substantial portions of it, the original copyright notice and MIT License text must be preserved.
+Исходный код Industrialize распространяется по лицензии **PolyForm Noncommercial 1.0.0**.
 
-It is also appreciated if developers:
+Лицензия разрешает использовать, изменять и распространять проект в некоммерческих целях на её условиях. Коммерческое использование без отдельного разрешения правообладателя не допускается.
 
-- Credit Industrialize as the original source.
-- Include a link to the original repository.
-- Describe significant modifications.
-- Distinguish their work from official Industrialize releases.
+При распространении необходимо приложить текст лицензии или ссылку на неё и сохранить уведомление:
 
-The additional attribution suggestions above are community guidelines, not additional conditions of the standard MIT License.
+`Required Notice: Copyright (c) 2026 Industrialize`
 
-## Project Identity
+Зависимости и сторонние материалы могут иметь собственные лицензии.
 
-The Industrialize name, logo, and official project identity should not be used in a way that falsely implies endorsement, official affiliation, or authorship by the original development team.
-
-The MIT License applies to the source code and does not automatically grant rights to project branding.
-
-## Development
-
-Industrialize is currently under active development. Features, mechanics, and technical systems may change.
-
-The project is built with:
-
-- **Rust**
-- **Bevy Engine**
-
-The game is being developed with an emphasis on modular architecture, simulation systems, performance, and extensibility.
-
-## Contributing
-
-Contributions, suggestions, and bug reports are welcome.
-
-Before submitting major changes, consider opening an issue to discuss the proposed feature or modification.
-
-Contributors should:
-
-- Keep changes relevant to the project.
-- Provide clear descriptions of their changes.
-- Avoid introducing unnecessary dependencies.
-- Test their changes before submitting pull requests.
-
-By submitting contributions, you agree that your contributions will be distributed under the project's applicable license, unless otherwise agreed.
-
-## Third-Party Content
-
-Industrialize uses third-party libraries, tools, and potentially external assets.
-
-Their respective licenses and terms remain applicable.
-
-The MIT License covering Industrialize source code does not override the licenses of third-party software, music, textures, models, fonts, or other resources.
-
-A separate third-party license list may be provided as the project grows.
-
-## License
-
-Industrialize source code is licensed under the **MIT License**.
-
-You are free to:
-
-- Use the code in personal and commercial projects.
-- Modify and adapt the source code.
-- Copy and redistribute the code.
-- Include the code in other projects.
-- Create derivative works.
-- Distribute modified versions.
-
-The only requirements under the standard MIT License are to include the original copyright notice and MIT License text in copies or substantial portions of the software.
-
-See the [LICENSE](LICENSE) file for the full license text.
-
-**Note:** This license applies to the source code. Game assets, music, textures, models, and other content may have separate licensing terms.
-
-## Disclaimer
-
-Industrialize is provided "AS IS", without warranty of any kind, express or implied, as described in the MIT License.
-
-The developers are not responsible for damages or issues resulting from the use or distribution of the software.
+Текст лицензии: https://polyformproject.org/licenses/noncommercial/1.0.0
 
 ---
 
-**Industrialize Project**
+## English
+
+### What is Industrialize?
+
+Industrialize is a game in development, written in Rust and built with the Bevy game engine. The project separates the Launcher, Foundation runtime, reusable simulation library, and game modifications. The supported platforms are Windows and Linux.
+
+### Building
+
+**Requirements:**
+- Windows or Linux.
+- Rust toolchain with Cargo.
+- Git.
+
+Run this command from the repository root:
+
+```bash
+cargo build --release --workspace
+```
+
+Build artifacts will be placed in `target/release/`.
+
+Main build artifacts:
+
+| Component | Windows | Linux |
+|---|---|---|
+| Launcher | `launcher.exe` | `launcher` |
+| Foundation | `foundation.dll` | `libfoundation.so` |
+| Foundation Runtime | `foundation_runtime.dll` | `libfoundation_runtime.so` |
+| Foundation Registry | `foundation_registry.dll` | `libfoundation_registry.so` |
+| Industrialize Base Mod | `industrialize.dll` | `libindustrialize.so` |
+
+To test the workspace, run:
+
+```bash
+cargo test --workspace
+```
+
+### Installed game directory
+
+After building, place the files in the game directory.
+
+Windows example:
+
+```text
+Industrialize/
+├── launcher.exe
+├── config.toml
+├── foundation/
+│   ├── foundation.dll
+│   └── lib/
+│       ├── foundation_runtime.dll
+│       ├── foundation_registry.dll
+│       └── other required DLLs
+├── modification/
+│   └── industrialize/
+│       ├── mod.toml
+│       ├── industrialize.dll
+│       └── assets/
+└── profiles/
+```
+
+Linux example:
+
+```text
+Industrialize/
+├── launcher
+├── config.toml
+├── foundation/
+│   ├── libfoundation.so
+│   └── lib/
+│       ├── libfoundation_runtime.so
+│       ├── libfoundation_registry.so
+│       └── other required .so files
+├── modification/
+│   └── industrialize/
+│       ├── mod.toml
+│       ├── libindustrialize.so
+│       └── assets/
+└── profiles/
+```
+
+Directory and file purposes:
+
+- `launcher.exe` / `launcher` — application entry point.
+- `foundation/` — the main Foundation library.
+- `foundation/lib/` — Foundation subsystem libraries and their required dynamic dependencies.
+- `modification/` — installed modifications. Each modification has its own directory containing `mod.toml` and, when needed, a Native library and `assets/`.
+- `config.toml` — application configuration.
+- `profiles/` — profile storage.
+
+The Base Mod source code is located in the repository's `industrialize/` directory. To install it, copy `mod.toml` and `assets/` into `modification/industrialize/`, then place the built Native library in the same directory.
+
+The source `src/` directory is not required in the installed game.
+
+### License
+
+Industrialize source code is licensed under the **PolyForm Noncommercial License 1.0.0**.
+
+The license permits the use, modification, and redistribution of the project for noncommercial purposes under its terms. Commercial use requires separate permission from the copyright holder.
+
+When redistributing the project, include the license text or its URL and preserve this notice:
+
+`Required Notice: Copyright (c) 2026 Industrialize`
+
+Third-party dependencies and assets may be subject to their own licenses.
+
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
