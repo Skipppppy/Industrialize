@@ -1,8 +1,4 @@
-use crate::runtime::session::{
-    foundation_game_data,
-    game_session,
-    mod_storage_resource,
-};
+use crate::runtime::session::{foundation_game_data, game_session, mod_storage_resource};
 use abi_stable::external_types::RMutex;
 use abi_stable::std_types::RArc;
 use bevy::app::AppExit;
@@ -25,20 +21,14 @@ struct app_stop_signal {
 #[allow(non_camel_case_types)]
 pub struct app_runtime;
 
-fn _check_stop_signal(
-    _signal: Res<app_stop_signal>,
-    mut _exit: MessageWriter<AppExit>,
-) {
+fn _check_stop_signal(_signal: Res<app_stop_signal>, mut _exit: MessageWriter<AppExit>) {
     if *_signal._stop_requested.lock() {
         _exit.write(AppExit::Success);
     }
 }
 
 impl app_runtime {
-    pub fn run(
-        _session: game_session,
-        _stop_requested: RArc<RMutex<bool>>,
-    ) -> Vec<(u64, u32)> {
+    pub fn run(_session: game_session, _stop_requested: RArc<RMutex<bool>>) -> Vec<(u64, u32)> {
         let mut _app = App::new();
 
         _app.add_plugins(DefaultPlugins.set(LogPlugin {
@@ -59,9 +49,7 @@ impl app_runtime {
             _session: Some(_session),
         });
 
-        _app.insert_resource(app_stop_signal {
-            _stop_requested,
-        });
+        _app.insert_resource(app_stop_signal { _stop_requested });
 
         _app.add_systems(Update, _check_stop_signal);
 

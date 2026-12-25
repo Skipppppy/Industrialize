@@ -1,8 +1,9 @@
-
 use abi_stable::external_types::RMutex;
 use abi_stable::library::RootModule;
 use abi_stable::std_types::{RArc, RBox, RResult, RString, RVec};
 use abi_stable::{StableAbi, sabi_trait};
+
+pub mod platform;
 
 #[allow(non_camel_case_types)]
 #[repr(C)]
@@ -106,17 +107,11 @@ pub trait registry_interface: Send + Sync {
 
     fn contains_runtime_id(&self, _runtime_id: u64) -> bool;
 
-    fn find_runtime_id_by_namespace(
-        &self,
-        _namespace: RString,
-    ) -> RResult<u64, registry_error>;
+    fn find_runtime_id_by_namespace(&self, _namespace: RString) -> RResult<u64, registry_error>;
 
     fn get_load_order(&self) -> RVec<u64>;
 
-    fn get_entry(
-        &self,
-        _runtime_id: u64,
-    ) -> RResult<registry_entry, registry_error>;
+    fn get_entry(&self, _runtime_id: u64) -> RResult<registry_entry, registry_error>;
 
     fn get_count(&self) -> u64;
 }

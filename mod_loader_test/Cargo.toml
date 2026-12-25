@@ -1,8 +1,0 @@
-[package]
-name = "mod_loader_test"
-version = "0.0.1"
-edition.workspace = true
-
-[dependencies]
-mod_api = { path = "../mod_api" }
-abi_stable = "0.11.3"

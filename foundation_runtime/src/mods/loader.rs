@@ -64,10 +64,7 @@ fn rollback_loading_error(
     }
 }
 
-fn base_mod_is_loadable(
-    _mods: &[discovered_mod],
-    _load_order: &[usize],
-) -> bool {
+fn base_mod_is_loadable(_mods: &[discovered_mod], _load_order: &[usize]) -> bool {
     let Some(_base_index) = _mods
         .iter()
         .position(|_mod| _mod.metadata.mod_info.id == "industrialize")
@@ -141,11 +138,7 @@ fn load_resolved_mods(
         let _manifest_id = RString::from(_loaded_mod.metadata.mod_info.id.clone());
         let _namespace = RString::from(_loaded_mod.command_namespace.clone());
 
-        if let RResult::RErr(_error) = _registry.register(
-            _runtime_id,
-            _manifest_id,
-            _namespace,
-        ) {
+        if let RResult::RErr(_error) = _registry.register(_runtime_id, _manifest_id, _namespace) {
             return Err(rollback_loading_error(
                 mod_loading_error::registration_failed(_error._message.to_string()),
                 Some(&mut _loaded_mod),
@@ -164,8 +157,7 @@ pub fn discover_and_load_mods(
     _mods_path: &Path,
     _registry: &mut registry_interface_TO<'static, RBox<()>>,
 ) -> Result<mod_loading_report, mod_loading_error> {
-    let _discovery = discover_mods(_mods_path)
-        .map_err(mod_loading_error::discovery_failed)?;
+    let _discovery = discover_mods(_mods_path).map_err(mod_loading_error::discovery_failed)?;
 
     if !_discovery
         .mods
@@ -181,11 +173,7 @@ pub fn discover_and_load_mods(
         return Err(mod_loading_error::resolution_failed(_resolution.errors));
     }
 
-    let _storage = load_resolved_mods(
-        &_discovery.mods,
-        _resolution.load_order,
-        _registry,
-    )?;
+    let _storage = load_resolved_mods(&_discovery.mods, _resolution.load_order, _registry)?;
 
     Ok(mod_loading_report {
         storage: _storage,

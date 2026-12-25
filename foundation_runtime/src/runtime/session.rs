@@ -56,12 +56,7 @@ impl game_session {
             .filter_map(|_runtime_id| {
                 _storage
                     .get(mod_runtime_id(*_runtime_id))
-                    .map(|_mod| {
-                        _mod.path
-                            .join("assets")
-                            .join("data")
-                            .join("items")
-                    })
+                    .map(|_mod| _mod.path.join("assets").join("data").join("items"))
             })
             .collect::<Vec<_>>();
 
@@ -96,7 +91,8 @@ impl game_session {
 
         self._shutdown = true;
 
-        let mut _storage = self.storage
+        let mut _storage = self
+            .storage
             .lock()
             .unwrap_or_else(|_poisoned| _poisoned.into_inner());
 

@@ -5,7 +5,6 @@ members = [
     "launcher",
     "mod_api",
     "industrialize",
-    "mod_loader_test",
     "foundation_api",
     "foundation_runtime",
     "foundation_registry",

@@ -1,15 +1,9 @@
-
 use abi_stable::external_types::RMutex;
 use abi_stable::prefix_type::PrefixTypeTrait;
 use abi_stable::std_types::{RArc, RBox, RResult, RString, RVec};
 use foundation_api::{
-    registry_interface_TO,
-    runtime_error,
-    runtime_interface,
-    runtime_interface_TO,
-    runtime_root_module,
-    runtime_root_module_Ref,
-    runtime_shutdown_error,
+    registry_interface_TO, runtime_error, runtime_interface, runtime_interface_TO,
+    runtime_root_module, runtime_root_module_Ref, runtime_shutdown_error,
 };
 use std::path::PathBuf;
 
@@ -90,19 +84,14 @@ impl runtime_interface for runtime_api_impl {
         _runtime
             .shutdown_session()
             .into_iter()
-            .map(|(_runtime_id, _code)| runtime_shutdown_error {
-                _runtime_id,
-                _code,
-            })
+            .map(|(_runtime_id, _code)| runtime_shutdown_error { _runtime_id, _code })
             .collect()
     }
 }
 
 pub extern "C" fn create_runtime() -> runtime_interface_TO<'static, RBox<()>> {
     runtime_interface_TO::from_value(
-        runtime_api_impl {
-            _runtime: None,
-        },
+        runtime_api_impl { _runtime: None },
         abi_stable::sabi_trait::TD_Opaque,
     )
 }

@@ -1,16 +1,11 @@
 use abi_stable::{
     prefix_type::PrefixTypeTrait,
-    std_types::{RBox, RResult, RString, RVec},
     sabi_trait::TD_Opaque,
+    std_types::{RBox, RResult, RString, RVec},
 };
 use foundation_api::{
-    foundation_version,
-    registry_entry,
-    registry_error,
-    registry_interface,
-    registry_interface_TO,
-    registry_root_module,
-    registry_root_module_Ref,
+    foundation_version, registry_entry, registry_error, registry_interface, registry_interface_TO,
+    registry_root_module, registry_root_module_Ref,
 };
 use std::collections::HashMap;
 
@@ -61,8 +56,7 @@ impl registry_interface for registry_api_impl {
             },
         );
 
-        self._namespaces
-            .insert(_namespace.to_string(), _runtime_id);
+        self._namespaces.insert(_namespace.to_string(), _runtime_id);
 
         self._load_order.push(_runtime_id);
 
@@ -87,10 +81,7 @@ impl registry_interface for registry_api_impl {
         self._entries.contains_key(&_runtime_id)
     }
 
-    fn find_runtime_id_by_namespace(
-        &self,
-        _namespace: RString,
-    ) -> RResult<u64, registry_error> {
+    fn find_runtime_id_by_namespace(&self, _namespace: RString) -> RResult<u64, registry_error> {
         match self._namespaces.get(_namespace.as_str()) {
             Some(_runtime_id) => RResult::ROk(*_runtime_id),
             None => RResult::RErr(registry_error {
@@ -100,10 +91,7 @@ impl registry_interface for registry_api_impl {
         }
     }
 
-    fn get_entry(
-        &self,
-        _runtime_id: u64,
-    ) -> RResult<registry_entry, registry_error> {
+    fn get_entry(&self, _runtime_id: u64) -> RResult<registry_entry, registry_error> {
         match self._entries.get(&_runtime_id) {
             Some(_entry) => RResult::ROk(registry_entry {
                 _runtime_id: _entry._runtime_id,

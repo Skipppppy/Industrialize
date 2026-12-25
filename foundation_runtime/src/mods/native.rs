@@ -1,6 +1,7 @@
 use abi_stable::library::RootModule;
+use foundation_api::platform::library_filename;
 use mod_api::lifecycle::{mod_context, mod_error, mod_frame_context, mod_module_ref};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 #[allow(non_camel_case_types)]
 pub struct native_mod {
@@ -135,15 +136,16 @@ pub fn resolve_native_library_path(
     _mod_path: &Path,
     _library: &str,
 ) -> Result<PathBuf, native_mod_error> {
-    let _library_path = Path::new(_library);
-
-    if _library_path.as_os_str().is_empty()
-        || _library_path
-            .components()
-            .any(|_component| !matches!(_component, Component::Normal(_)))
+    if _library.is_empty()
+        || !_library
+            .chars()
+            .all(|_char| _char.is_ascii_alphanumeric() || _char == '_' || _char == '-')
     {
         return Err(native_mod_error::invalid_library_path(_library.to_string()));
     }
+
+    let _filename = library_filename(_library);
+    let _library_path = Path::new(&_filename);
 
     let _mod_root = _mod_path.canonicalize().map_err(|_error| {
         native_mod_error::library_path_resolution_failed(format!(
