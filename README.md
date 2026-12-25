@@ -1,8 +1,10 @@
 # Industrialize
 
-Industrialize is an in-development game project written in Rust using the Bevy engine. The current development goal is to prepare the Foundation runtime and the Industrialize Base Mod for the first playable prototype.
+Industrialize is an in-development game project written in Rust using the Bevy engine.
 
-The project separates the application launcher, reusable game runtime, simulation logic, mod interface, and game-specific content.
+The current development goal is to prepare the Foundation runtime and the Industrialize Base Mod for the first playable prototype.
+
+The project separates the application launcher, game process, Foundation runtime, reusable simulation logic, mod interface, and game-specific content.
 
 ## Project architecture
 
@@ -10,19 +12,51 @@ The project separates the application launcher, reusable game runtime, simulatio
 
 `launcher` is the application's entry point and the only executable intended for distribution.
 
-Current responsibilities:
+Responsibilities:
 - Load and save application configuration.
 - Provide the terminal interface and application commands.
-- Initialize and manage the Foundation runtime.
-- Start, stop, and inspect the Bevy game session.
+- Start and monitor the separate game process.
+- Send commands to the game process through IPC.
+- Display game process status.
+- Handle game process termination.
 
-Foundation is linked into Launcher as a Rust library. The project is not intended to distribute a separate `foundation.exe` or `game.exe`.
+The Launcher remains active while the game is running. Closing the game does not require closing the Launcher.
+
+The Launcher does not host the Bevy application or load game modifications directly.
+
+### Game Process
+
+The game runs in a separate process started and managed by the Launcher.
+
+Responsibilities:
+- Load the Foundation runtime.
+- Initialize the Foundation subsystems.
+- Initialize and run the Bevy application.
+- Receive commands from the Launcher through IPC.
+- Shut down the Bevy application and loaded modifications.
+- Exit after the runtime has completed its shutdown sequence.
+
+A new game process is created for each game launch. Closing the game releases its process memory and runtime resources. The next launch starts with a fresh process.
 
 ### Foundation
 
-`foundation` is a Rust library (`rlib`) linked into Launcher.
+Foundation is the reusable game runtime.
 
-Current responsibilities:
+The intended installed layout contains the main `foundation.dll` and a `lib/` directory containing independently compiled subsystem DLLs and their required DLL dependencies.
+
+```text
+foundation/
+├── foundation.dll
+└── lib/
+    ├── foundation_runtime.dll
+    ├── foundation_registry.dll
+    └── ...
+```
+
+The exact subsystem set may change during development.
+
+Responsibilities:
+- Coordinate Foundation subsystem initialization and shutdown.
 - Run the Bevy application.
 - Discover installed modifications and read their manifests.
 - Resolve dependencies, conflicts, and mod loading order.
@@ -32,11 +66,13 @@ Current responsibilities:
 - Call Native mod lifecycle functions: `initialize`, `register`, and `shutdown`.
 - Load item data from installed modifications and expose the combined database to Bevy.
 
-Foundation contains reusable runtime functionality. Industrialize-specific gameplay and content belong in the Industrialize Base Mod.
+Foundation coordinates the runtime, while independently compiled subsystems provide specific functionality.
+
+Industrialize-specific content and gameplay definitions belong in the Industrialize Base Mod rather than in reusable Foundation components.
 
 ### Simulation (`sim`)
 
-`sim` is an independent Rust library. It does not depend on Bevy or Foundation.
+`sim` is an independent Rust library. It does not depend on Bevy, Foundation, or Launcher.
 
 Current responsibilities include:
 - Shared mathematical and simulation types.
@@ -57,7 +93,21 @@ It currently provides:
 - Compatibility, dependency, and conflict definitions.
 - ABI-stable Native mod lifecycle interfaces.
 
-Native libraries execute inside the Launcher process and must be treated as trusted code. Ordinary Bevy and Rust types must not be passed directly across the Native ABI boundary.
+Native libraries execute inside the game process and must be treated as trusted code. Ordinary Bevy and Rust types must not be passed directly across the Native ABI boundary.
+
+### IPC (`ipc`)
+
+`ipc` defines the communication contract between Launcher and the game process.
+
+Its intended responsibilities:
+- Define commands sent by Launcher.
+- Define responses returned by the game process.
+- Represent game process states.
+- Provide a transport abstraction for inter-process communication.
+
+The crate currently contains message definitions only. The actual transport and integration with Launcher and Foundation are not yet implemented.
+
+The intended transport uses Windows Named Pipes and Unix Domain Sockets on Linux. IPC does not require network communication or TCP/IP.
 
 ### Industrialize Base Mod
 
@@ -65,7 +115,15 @@ Native libraries execute inside the Launcher process and must be treated as trus
 
 It is built as both `cdylib` and `rlib`. On Windows, the Native build produces `industrialize.dll`.
 
-The Base Mod contains Industrialize-specific gameplay logic and assets. It is a required part of Industrialize and is not intended to be replaced by an arbitrary third-party mod.
+The Base Mod contains Industrialize-specific content, data definitions, assets, and eventually scenario-specific logic.
+
+The intended design is primarily data-driven:
+- Declarative data defines items, buildings, recipes, planets, and other content.
+- World-generation settings define generation parameters.
+- Rust simulation and runtime systems implement the actual mechanics.
+- Future scripting support may provide scenario logic and event-driven behavior.
+
+The Base Mod is a required part of Industrialize and is not intended to be replaced by an arbitrary third-party mod.
 
 ## Mod system
 
@@ -87,6 +145,12 @@ Example installed layout:
 Industrialize/
 ├── launcher.exe
 ├── config.toml
+├── foundation/
+│   ├── foundation.dll
+│   └── lib/
+│       ├── foundation_runtime.dll
+│       ├── foundation_registry.dll
+│       └── ...
 ├── modification/
 │   ├── industrialize/
 │   │   ├── mod.toml
@@ -205,19 +269,22 @@ Available terminal commands include:
 
 | Command | Action |
 |---|---|
-| `launch` | Load modifications and start the Bevy game session. |
-| `stop` | Stop the active game session. |
-| `status` | Show the game session status. |
+| `launch` | Start the game process and initialize the game runtime. |
+| `stop` | Request graceful game shutdown through IPC. Implementation pending. |
+| `status` | Show the game process status. |
 | `settings` | Open application settings. |
 | `info` | Show project and engine information. |
 | `help` | Show available commands. |
-| `exit` | Exit the Launcher. |
+| `exit` | Exit the Launcher and handle the active game process. |
 
 ## Current limitations
 
 - The first playable Base Mod prototype is not yet implemented.
 - The Data Loader currently supports item categories and item definitions only.
 - The Native Mod API currently focuses on lifecycle entry points; the gameplay-facing API is still to be designed and implemented.
+- The IPC crate currently defines message types only; transport and process integration are pending.
+- The Foundation subsystem DLL loading and installed distribution layout are still under development.
+- Graceful remote shutdown through the Launcher is not yet implemented.
 - A general-purpose event system, Lua runtime, full Mod SDK, and Game Updater are postponed until there is a concrete need.
 - The Game Updater is intentionally deferred until after the first Base Mod prototype.
 
@@ -228,18 +295,16 @@ The first prototype is intended to be one connected playable slice. It must incl
 ### Completed work
 
 - [x] Establish the workspace separation: Launcher, Foundation, `sim`, `mod_api`, and Base Mod.
-- [x] Link Foundation as a library into Launcher; keep Launcher as the only distributed executable.
 - [x] Implement mod discovery, manifest parsing, validation, dependency and conflict resolution, and loading order.
 - [x] Implement mod instances, runtime IDs, command namespaces, and the mod Registry.
 - [x] Implement Native library loading and lifecycle calls through `abi_stable`.
-- [x] Run Bevy from the Foundation runtime in a separate game thread.
-- [x] Preserve Launcher commands for starting, stopping, and checking the game session.
+- [x] Run Bevy from the Foundation runtime.
 - [x] Define item categories and item definitions in `sim`.
 - [x] Load RON item data from multiple mods into a combined item database.
 - [x] Validate item and category IDs, category references, and basic item values.
 - [x] Resolve and validate item model and icon paths relative to each mod's assets directory.
 - [x] Expose the loaded item database to Bevy through a Foundation resource.
-- [x] Confirm that the current Launcher startup and `launch` flow complete without visible runtime errors in the local development setup.
+- [x] Confirm that the current Launcher startup and local `launch` flow complete without visible runtime errors.
 
 ### Required for the first prototype
 
@@ -249,6 +314,20 @@ The first prototype is intended to be one connected playable slice. It must incl
 - [ ] Connect Base Mod lifecycle and gameplay registration to the Bevy application.
 - [ ] Provide the minimum asset access needed by gameplay systems.
 - [ ] Ensure loading failures shut down already initialized Native mods cleanly.
+
+#### Launcher and game process
+
+- [ ] Complete separate game process startup and lifecycle management.
+- [ ] Implement IPC transport for Windows Named Pipes and Linux Unix Domain Sockets.
+- [ ] Connect IPC commands to the game process.
+- [ ] Implement graceful `stop` handling and shutdown confirmation.
+- [ ] Ensure the Launcher handles unexpected game process termination.
+
+#### Foundation subsystem architecture
+
+- [ ] Complete the main Foundation DLL and subsystem DLL loading pipeline.
+- [ ] Establish the installed `foundation/` and `foundation/lib/` layout.
+- [ ] Implement reliable subsystem initialization, dependency handling, and shutdown.
 
 #### Tutorial location and map
 
@@ -301,6 +380,19 @@ The Game Updater, Lua runtime, general-purpose event system, full Mod SDK, and b
 
 ## License
 
-The project's source code is licensed under the MIT License.
+Copyright (c) 2026 Industrialize
 
-Third-party assets and dependencies may have their own licensing terms. Check their respective licenses before redistribution or modification.
+This project is licensed under the **PolyForm Noncommercial License 1.0.0**.
+
+The license permits noncommercial use, modification, and distribution under its terms. Commercial use is not permitted without separate permission from the copyright holder.
+
+License text: https://polyformproject.org/licenses/noncommercial/1.0.0
+
+Required notice:
+
+```text
+Required Notice: Copyright (c) 2026 Industrialize
+```
+
+Third-party dependencies, libraries, and assets may be distributed under different licenses. Their respective license terms must be checked separately.
+
