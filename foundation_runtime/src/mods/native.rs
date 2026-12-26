@@ -1,4 +1,4 @@
-use abi_stable::library::RootModule;
+use abi_stable::library::{RootModule, lib_header_from_path};
 use foundation_api::platform::library_filename;
 use mod_api::lifecycle::{mod_context, mod_error, mod_frame_context, mod_module_ref};
 use std::path::{Path, PathBuf};
@@ -32,7 +32,12 @@ pub fn load_native_mod(_mod_path: &Path, _library: &str) -> Result<native_mod, n
     _assert_send::<native_mod>();
 
     let _path = resolve_native_library_path(_mod_path, _library)?;
-    let _module = mod_module_ref::load_from_file(&_path)
+
+    let _header = lib_header_from_path(&_path)
+        .map_err(|_error| native_mod_error::library_load_failed(format!("{:?}", _error)))?;
+
+    let _module = _header
+        .init_root_module::<mod_module_ref>()
         .map_err(|_error| native_mod_error::library_load_failed(format!("{:?}", _error)))?;
 
     if _module.api_major() != mod_api::_mod_api_major {

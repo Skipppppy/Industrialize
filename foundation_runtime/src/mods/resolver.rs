@@ -1,6 +1,6 @@
 use crate::mods::discovery::discovered_mod;
 use semver::{Version, VersionReq};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap};
 
 #[allow(non_camel_case_types)]
 #[derive(Debug)]
@@ -226,7 +226,12 @@ fn build_dependency_graph(
             continue;
         }
 
-        for _dependency in &_mod.metadata.dependencies {
+        for _dependency in _mod
+            .metadata
+            .dependencies
+            .iter()
+            .chain(&_mod.metadata.optional_dependencies)
+        {
             let Some(_indices) = _table.get(&_dependency.id) else {
                 continue;
             };
@@ -250,28 +255,40 @@ fn build_dependency_graph(
 }
 
 fn sort_mods(
+    _mods: &[discovered_mod],
     _indegree: Vec<usize>,
     _dependents: Vec<Vec<usize>>,
     _invalid: &[bool],
 ) -> (Vec<usize>, Vec<usize>) {
-    let mut _queue = VecDeque::new();
+    let mut _ready = BTreeSet::new();
     let mut _load_order = Vec::new();
     let mut _indegree = _indegree;
 
     for (_index, _count) in _indegree.iter().enumerate() {
         if !_invalid[_index] && *_count == 0 {
-            _queue.push_back(_index);
+            let _is_base = _mods[_index].metadata.mod_info.id == "industrialize";
+            _ready.insert((
+                !_is_base,
+                _mods[_index].metadata.mod_info.id.clone(),
+                _index,
+            ));
         }
     }
 
-    while let Some(_index) = _queue.pop_front() {
+    while let Some((_is_base, _id, _index)) = _ready.pop_first() {
         _load_order.push(_index);
 
         for _dependent in &_dependents[_index] {
             _indegree[*_dependent] -= 1;
 
             if _indegree[*_dependent] == 0 {
-                _queue.push_back(*_dependent);
+                let _is_base = _mods[*_dependent].metadata.mod_info.id == "industrialize";
+
+                _ready.insert((
+                    !_is_base,
+                    _mods[*_dependent].metadata.mod_info.id.clone(),
+                    *_dependent,
+                ));
             }
         }
     }
@@ -316,7 +333,7 @@ pub fn resolve_mods(_mods: &[discovered_mod]) -> mod_resolution_report {
 
     let (_indegree, _dependents) = build_dependency_graph(_mods, &_table, &_invalid);
 
-    let (_load_order, _blocked) = sort_mods(_indegree, _dependents, &_invalid);
+    let (_load_order, _blocked) = sort_mods(_mods, _indegree, _dependents, &_invalid);
 
     for _index in _blocked {
         _invalid[_index] = true;

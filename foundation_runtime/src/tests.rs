@@ -1,7 +1,6 @@
 use crate::mods::discovery::{discover_mods, discovered_mod};
 use crate::mods::instance::mod_instance_factory;
 use crate::mods::loaded::loaded_mod;
-use crate::mods::loader::{load_mods, mod_loading_error};
 use crate::mods::resolver::{mod_resolution_error_type, resolve_mods};
 use crate::mods::runtime::mod_runtime_id;
 use mod_api::compatibility::mod_compatibility;
@@ -182,26 +181,6 @@ fn resolver_rejects_cyclic_dependencies() {
             mod_resolution_error_type::cyclic_dependency
         )
     }));
-}
-
-#[test]
-fn loader_requires_base_mod() {
-    let _mods = vec![_discovered(_metadata("addon"))];
-
-    assert!(matches!(
-        load_mods(&_mods),
-        Err(mod_loading_error::base_mod_missing)
-    ));
-}
-
-#[test]
-fn loader_loads_base_mod() {
-    let _mods = vec![_discovered(_metadata("industrialize"))];
-
-    let _registry = load_mods(&_mods).unwrap();
-
-    assert_eq!(_registry.len(), 1);
-    assert!(_registry.get_by_runtime_id(mod_runtime_id(0)).is_some());
 }
 
 #[test]

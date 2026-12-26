@@ -54,6 +54,10 @@ impl mod_storage {
             .filter_map(|_runtime_id| self._mods.get(_runtime_id))
     }
 
+    pub fn runtime_ids_in_load_order(&self) -> Vec<mod_runtime_id> {
+        self._load_order.clone()
+    }
+
     pub fn shutdown_order(&self) -> Vec<mod_runtime_id> {
         self._load_order.iter().rev().copied().collect()
     }

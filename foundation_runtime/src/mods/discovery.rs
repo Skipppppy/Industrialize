@@ -31,6 +31,8 @@ pub fn discover_mod_directories(_mods_path: &Path) -> Result<Vec<PathBuf>, std::
         }
     }
 
+    _mod_directories.sort_by(|_a, _b| _a.file_name().cmp(&_b.file_name()));
+
     Ok(_mod_directories)
 }
 
@@ -100,6 +102,15 @@ pub fn discover_mods(_mods_path: &Path) -> Result<mod_discovery_report, std::io:
             _valid_mods.push(_mod);
         }
     }
+
+    _valid_mods.sort_by(|_a, _b| {
+        let _a_is_base = _a.metadata.mod_info.id == "industrialize";
+        let _b_is_base = _b.metadata.mod_info.id == "industrialize";
+
+        (!_a_is_base, &_a.metadata.mod_info.id).cmp(&(!_b_is_base, &_b.metadata.mod_info.id))
+    });
+
+    _report.errors.sort_by(|_a, _b| _a.path.cmp(&_b.path));
 
     _report.mods = _valid_mods;
 
