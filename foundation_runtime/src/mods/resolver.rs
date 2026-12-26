@@ -12,6 +12,7 @@ pub enum mod_resolution_error_type {
     invalid_version_requirement,
     cyclic_dependency,
     conflicting_mod,
+    base_mod_has_dependencies,
 }
 
 #[allow(non_camel_case_types)]
@@ -226,6 +227,8 @@ fn build_dependency_graph(
             continue;
         }
 
+        let mut _dependency_indices = BTreeSet::new();
+
         for _dependency in _mod
             .metadata
             .dependencies
@@ -246,6 +249,10 @@ fn build_dependency_graph(
                 continue;
             }
 
+            _dependency_indices.insert(_dependency_index);
+        }
+
+        for _dependency_index in _dependency_indices {
             _dependents[_dependency_index].push(_index);
             _indegree[_index] += 1;
         }
@@ -319,6 +326,31 @@ pub fn resolve_mods(_mods: &[discovered_mod]) -> mod_resolution_report {
                 dependency_id: None,
                 error_type: mod_resolution_error_type::duplicate_mod_id,
                 message: format!("duplicate mod ID: {}", _id),
+            });
+        }
+    }
+
+    for (_index, _mod) in _mods.iter().enumerate() {
+        if _mod.metadata.mod_info.id != "industrialize" {
+            continue;
+        }
+
+        let _has_required_dependencies = !_mod.metadata.dependencies.is_empty();
+
+        let _has_installed_optional_dependencies = _mod
+            .metadata
+            .optional_dependencies
+            .iter()
+            .any(|_dependency| _table.contains_key(&_dependency.id));
+
+        if _has_required_dependencies || _has_installed_optional_dependencies {
+            _invalid[_index] = true;
+
+            _errors.push(mod_resolution_error {
+                mod_id: "industrialize".to_string(),
+                dependency_id: None,
+                error_type: mod_resolution_error_type::base_mod_has_dependencies,
+                message: "base mod must not depend on other mods".to_string(),
             });
         }
     }

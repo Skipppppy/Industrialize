@@ -72,7 +72,7 @@ fn base_mod_is_loadable(_mods: &[discovered_mod], _load_order: &[usize]) -> bool
         return false;
     };
 
-    _load_order.contains(&_base_index)
+    _load_order.first() == Some(&_base_index)
 }
 
 fn load_resolved_mods(
