@@ -315,20 +315,34 @@ pub fn resolve_mods(_mods: &[discovered_mod]) -> mod_resolution_report {
     let mut _invalid = vec![false; _mods.len()];
     let mut _errors = Vec::new();
 
-    for (_id, _indices) in &_table {
-        if _indices.len() > 1 {
-            for _index in _indices {
-                _invalid[*_index] = true;
-            }
+    if !_table.contains_key("industrialize") {
+        _errors.push(mod_resolution_error {
+            mod_id: "industrialize".to_string(),
+            dependency_id: None,
+            error_type: mod_resolution_error_type::missing_dependency,
+            message: "base mod is missing: industrialize".to_string(),
+        });
 
-            _errors.push(mod_resolution_error {
-                mod_id: _id.clone(),
-                dependency_id: None,
-                error_type: mod_resolution_error_type::duplicate_mod_id,
-                message: format!("duplicate mod ID: {}", _id),
-            });
-        }
+        return mod_resolution_report {
+            load_order: Vec::new(),
+            errors: _errors,
+        };
     }
+
+    for (_id, _indices) in &_table {
+    if _indices.len() > 1 {
+        for _index in _indices {
+            _invalid[*_index] = true;
+        }
+
+        _errors.push(mod_resolution_error {
+            mod_id: _id.clone(),
+            dependency_id: None,
+            error_type: mod_resolution_error_type::duplicate_mod_id,
+            message: format!("duplicate mod ID: {}", _id),
+        });
+    }
+}
 
     for (_index, _mod) in _mods.iter().enumerate() {
         if _mod.metadata.mod_info.id != "industrialize" {
@@ -382,7 +396,10 @@ pub fn resolve_mods(_mods: &[discovered_mod]) -> mod_resolution_report {
     }
 
     mod_resolution_report {
-        load_order: _load_order,
+        load_order: _load_order
+            .into_iter()
+            .filter(|_index| !_invalid[*_index])
+            .collect(),
         errors: _errors,
     }
 }

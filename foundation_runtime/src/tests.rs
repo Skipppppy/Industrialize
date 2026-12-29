@@ -64,7 +64,10 @@ fn resolver_loads_dependencies_first() {
         version: ">=0.0.1".to_string(),
     });
 
-    let _mods = vec![_discovered(_addon), _discovered(_metadata("industrialize"))];
+    let _mods = vec![
+        _discovered(_addon),
+        _discovered(_metadata("industrialize")),
+    ];
 
     let _report = resolve_mods(&_mods);
 
@@ -80,7 +83,10 @@ fn resolver_rejects_missing_required_dependency() {
         version: "*".to_string(),
     });
 
-    let _mods = vec![_discovered(_metadata("industrialize")), _discovered(_addon)];
+    let _mods = vec![
+        _discovered(_metadata("industrialize")),
+        _discovered(_addon),
+    ];
 
     let _report = resolve_mods(&_mods);
 
@@ -101,12 +107,35 @@ fn resolver_allows_missing_optional_dependency() {
         version: "*".to_string(),
     });
 
-    let _mods = vec![_discovered(_metadata("industrialize")), _discovered(_addon)];
+    let _mods = vec![
+        _discovered(_metadata("industrialize")),
+        _discovered(_addon),
+    ];
 
     let _report = resolve_mods(&_mods);
 
     assert!(_report.errors.is_empty());
     assert_eq!(_report.load_order.len(), 2);
+}
+
+#[test]
+fn resolver_loads_installed_optional_dependency_first() {
+    let mut _addon = _metadata("addon");
+    _addon.optional_dependencies.push(mod_dependencies {
+        id: "library".to_string(),
+        version: "*".to_string(),
+    });
+
+    let _mods = vec![
+        _discovered(_metadata("industrialize")),
+        _discovered(_addon),
+        _discovered(_metadata("library")),
+    ];
+
+    let _report = resolve_mods(&_mods);
+
+    assert!(_report.errors.is_empty());
+    assert_eq!(_report.load_order, vec![0, 2, 1]);
 }
 
 #[test]
@@ -184,6 +213,33 @@ fn resolver_rejects_cyclic_dependencies() {
 }
 
 #[test]
+fn resolver_keeps_base_mod_first() {
+    let _mods = vec![
+        _discovered(_metadata("addon")),
+        _discovered(_metadata("industrialize")),
+        _discovered(_metadata("library")),
+    ];
+
+    let _report = resolve_mods(&_mods);
+
+    assert!(_report.errors.is_empty());
+    assert_eq!(_report.load_order.first(), Some(&1));
+}
+
+#[test]
+fn resolver_rejects_missing_base_mod() {
+    let _mods = vec![
+        _discovered(_metadata("addon")),
+        _discovered(_metadata("library")),
+    ];
+
+    let _report = resolve_mods(&_mods);
+
+    assert!(!_report.errors.is_empty());
+    assert!(_report.load_order.is_empty());
+}
+
+#[test]
 fn discovery_reads_mod_manifest() {
     let _root = _temp_directory();
     let _mod_path = _root.join("industrialize");
@@ -219,6 +275,20 @@ fn discovery_skips_invalid_manifest() {
 }
 
 #[test]
+fn discovery_skips_directory_without_manifest() {
+    let _root = _temp_directory();
+    let _mod_path = _root.join("without_manifest");
+
+    std::fs::create_dir_all(&_mod_path).unwrap();
+
+    let _report = discover_mods(&_root).unwrap();
+
+    assert!(_report.mods.is_empty());
+
+    std::fs::remove_dir_all(_root).unwrap();
+}
+
+#[test]
 fn instance_factory_reserves_runtime_id_zero_for_base() {
     let mut _factory = mod_instance_factory::new();
     let _base = _discovered(_metadata("industrialize"));
@@ -229,4 +299,24 @@ fn instance_factory_reserves_runtime_id_zero_for_base() {
 
     assert_eq!(_base_instance.runtime_id, mod_runtime_id(0));
     assert_eq!(_addon_instance.runtime_id, mod_runtime_id(1));
+}
+
+#[test]
+fn instance_factory_assigns_unique_runtime_ids() {
+    let mut _factory = mod_instance_factory::new();
+
+    let _base = _discovered(_metadata("industrialize"));
+    let _first = _discovered(_metadata("first"));
+    let _second = _discovered(_metadata("second"));
+    let _third = _discovered(_metadata("third"));
+
+    let _base_instance = _factory.create_base_instance(&_base).unwrap();
+    let _first_instance = _factory.create_instance(&_first).unwrap();
+    let _second_instance = _factory.create_instance(&_second).unwrap();
+    let _third_instance = _factory.create_instance(&_third).unwrap();
+
+    assert_eq!(_base_instance.runtime_id, mod_runtime_id(0));
+    assert_eq!(_first_instance.runtime_id, mod_runtime_id(1));
+    assert_eq!(_second_instance.runtime_id, mod_runtime_id(2));
+    assert_eq!(_third_instance.runtime_id, mod_runtime_id(3));
 }
