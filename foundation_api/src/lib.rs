@@ -60,6 +60,7 @@ pub trait coordinator_interface: Send + Sync {
     fn initialize(
         &mut self,
         _mods_path: RString,
+        _config_path: RString,
         _stop_requested: RArc<RMutex<bool>>,
     ) -> RResult<(), runtime_error>;
 
@@ -79,6 +80,7 @@ pub trait runtime_interface: Send + Sync {
     fn initialize(
         &mut self,
         _mods_path: RString,
+        _config_path: RString,
         _stop_requested: RArc<RMutex<bool>>,
         _registry: registry_interface_TO<'static, RBox<()>>,
     ) -> RResult<(), runtime_error>;

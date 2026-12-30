@@ -149,6 +149,7 @@ impl coordinator_interface for foundation_coordinator {
     fn initialize(
         &mut self,
         _mods_path: RString,
+        _config_path: RString,
         _stop_requested: RArc<RMutex<bool>>,
     ) -> RResult<(), runtime_error> {
         let Some(_runtime) = self._runtime.as_mut() else {
@@ -174,7 +175,7 @@ impl coordinator_interface for foundation_coordinator {
 
         _runtime
             .runtime
-            .initialize(_mods_path, _stop_requested, _registry)
+            .initialize(_mods_path, _config_path, _stop_requested, _registry)
     }
 
     fn run(&mut self) -> RResult<(), runtime_error> {

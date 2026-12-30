@@ -20,7 +20,6 @@ use std::time::{Duration, Instant};
 
 mod command;
 mod foundation_loader;
-mod installer;
 mod menu;
 mod settings;
 
@@ -59,22 +58,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .get(_ipc_index + 1)
             .ok_or("missing IPC channel name")?;
 
-        return _run_game(std::path::Path::new(_mods_path), _ipc_name);
+        let _config_index = _arguments
+            .iter()
+            .position(|_arg| _arg == "--config")
+            .ok_or("missing --config argument")?;
+
+        let _config_path = _arguments
+            .get(_config_index + 1)
+            .ok_or("missing config path")?;
+
+        return _run_game(
+            std::path::Path::new(_mods_path),
+            std::path::Path::new(_config_path),
+            _ipc_name,
+        );
     }
 
     let mut _output = Vec::<String>::new();
     let mut _child: Option<game_process> = None;
 
-    let _config_path = std::env::current_exe()?
+    let _exe_dir = std::env::current_exe()?
         .parent()
         .ok_or("failed to locate launcher directory")?
-        .join("config.toml");
+        .to_path_buf();
+
+    let _installed_config = _exe_dir.join("config.toml");
+
+    let _config_path = if _installed_config.is_file() {
+        _installed_config
+    } else if cfg!(debug_assertions) {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .ok_or("failed to locate project directory")?
+            .join("config.toml")
+    } else {
+        _installed_config
+    };
 
     let mut _config = sim::config::load_config(&_config_path)?;
-
-    if !_config_path.exists() {
-        sim::config::save_config(&_config_path, &_config)?;
-    }
 
     let mut _menu_state = MenuState::Main;
     let mut _input = String::new();
@@ -295,6 +316,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 fn _run_game(
     _mods_path: &std::path::Path,
+    _config_path: &std::path::Path,
     _ipc_name: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut _stdin = BufReader::new(std::io::stdin());

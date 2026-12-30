@@ -330,19 +330,19 @@ pub fn resolve_mods(_mods: &[discovered_mod]) -> mod_resolution_report {
     }
 
     for (_id, _indices) in &_table {
-    if _indices.len() > 1 {
-        for _index in _indices {
-            _invalid[*_index] = true;
-        }
+        if _indices.len() > 1 {
+            for _index in _indices {
+                _invalid[*_index] = true;
+            }
 
-        _errors.push(mod_resolution_error {
-            mod_id: _id.clone(),
-            dependency_id: None,
-            error_type: mod_resolution_error_type::duplicate_mod_id,
-            message: format!("duplicate mod ID: {}", _id),
-        });
+            _errors.push(mod_resolution_error {
+                mod_id: _id.clone(),
+                dependency_id: None,
+                error_type: mod_resolution_error_type::duplicate_mod_id,
+                message: format!("duplicate mod ID: {}", _id),
+            });
+        }
     }
-}
 
     for (_index, _mod) in _mods.iter().enumerate() {
         if _mod.metadata.mod_info.id != "industrialize" {

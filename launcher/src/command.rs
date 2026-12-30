@@ -176,6 +176,19 @@ pub fn _command_execute(
                 }
             };
 
+            let _installed_config = _exe_dir.join("config.toml");
+
+            let _config_path = if _installed_config.is_file() {
+                _installed_config
+            } else if cfg!(debug_assertions) {
+                match PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent() {
+                    Some(_parent) => _parent.join("config.toml"),
+                    None => _installed_config,
+                }
+            } else {
+                _installed_config
+            };
+
             let _installed_path = _exe_dir.join("modification");
 
             let _mods_path = if _installed_path.is_dir() {
@@ -227,6 +240,8 @@ pub fn _command_execute(
                 .arg("--game")
                 .arg("--mods")
                 .arg(&_mods_path)
+                .arg("--config")
+                .arg(&_config_path)
                 .arg("--ipc")
                 .arg(&_channel_name)
                 .stdin(Stdio::piped())

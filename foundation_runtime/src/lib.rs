@@ -22,10 +22,12 @@ impl runtime_interface for runtime_api_impl {
     fn initialize(
         &mut self,
         _mods_path: RString,
+        _config_path: RString,
         _stop_requested: RArc<RMutex<bool>>,
         _registry: registry_interface_TO<'static, RBox<()>>,
     ) -> RResult<(), runtime_error> {
         let _path = PathBuf::from(_mods_path.to_string());
+        let _config_path = PathBuf::from(_config_path.to_string());
 
         if self._runtime.is_none() {
             self._runtime = Some(runtime::foundation_runtime::new());
@@ -38,7 +40,12 @@ impl runtime_interface for runtime_api_impl {
             });
         };
 
-        match _runtime.initialize(&_path, _stop_requested, _registry) {
+        match _runtime.initialize(
+            &_path,
+            &_config_path,
+            _stop_requested,
+            _registry,
+        ) {
             Ok(()) => RResult::ROk(()),
             Err(_error) => RResult::RErr(runtime_error {
                 _code: 1,

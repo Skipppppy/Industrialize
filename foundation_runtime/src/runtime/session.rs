@@ -18,6 +18,7 @@ pub enum foundation_runtime_error {
     session_already_running,
     session_already_initialized,
     runtime_stopped,
+    config_loading_failed(String),
 }
 
 #[allow(non_camel_case_types)]

@@ -1,12 +1,13 @@
-pub mod app;
-pub mod session;
-
 use abi_stable::external_types::RMutex;
 use abi_stable::std_types::{RArc, RBox};
 use app::app_runtime;
 use foundation_api::registry_interface_TO;
 use session::{foundation_runtime_error, game_session};
+use sim::config::{GameConfig, load_config};
 use std::path::Path;
+
+pub mod app;
+pub mod session;
 
 #[allow(non_camel_case_types)]
 pub struct foundation_runtime {
@@ -16,6 +17,7 @@ pub struct foundation_runtime {
     _finished: bool,
     _shutdown: bool,
     _shutdown_errors: Vec<(u64, u32)>,
+    _config: Option<GameConfig>,
 }
 
 impl foundation_runtime {
@@ -27,12 +29,14 @@ impl foundation_runtime {
             _finished: false,
             _shutdown: false,
             _shutdown_errors: Vec::new(),
+            _config: None,
         }
     }
 
     pub fn initialize(
         &mut self,
         _mods_path: &Path,
+        _config_path: &Path,
         _stop_requested: RArc<RMutex<bool>>,
         _registry: registry_interface_TO<'static, RBox<()>>,
     ) -> Result<(), foundation_runtime_error> {
@@ -48,7 +52,12 @@ impl foundation_runtime {
             return Err(foundation_runtime_error::session_already_initialized);
         }
 
+        let _config = load_config(_config_path).map_err(|_error| {
+            foundation_runtime_error::config_loading_failed(_error.to_string())
+        })?;
+
         self._stop_requested = _stop_requested;
+        self._config = Some(_config);
         self._pending_session = Some(game_session::load(_mods_path, _registry)?);
 
         Ok(())
@@ -79,7 +88,14 @@ impl foundation_runtime {
         self._running = true;
         self._finished = false;
 
-        self._shutdown_errors = app_runtime::run(_session, self._stop_requested.clone());
+        let Some(_config) = self._config.take() else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "game config is not initialized",
+            ));
+        };
+
+        self._shutdown_errors = app_runtime::run(_session, self._stop_requested.clone(), _config);
 
         self._running = false;
         self._finished = true;
