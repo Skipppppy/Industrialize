@@ -5,42 +5,46 @@ Write-Host "Building Industrialize..."
 cargo build --release --workspace
 if ($LASTEXITCODE -ne 0) { throw "Cargo build failed" }
 
-$dist = Join-Path $PSScriptRoot "dist/Industrialize"
-$release = Join-Path $PSScriptRoot "target/release"
+$_dist = Join-Path $PSScriptRoot "dist/Industrialize"
+$_release = Join-Path $PSScriptRoot "target/release"
 
-if (Test-Path $dist) {
-    Remove-Item $dist -Recurse -Force
+if (Test-Path $_dist) {
+    Remove-Item $_dist -Recurse -Force
 }
 
-New-Item -ItemType Directory -Force -Path "$dist/foundation/lib" | Out-Null
-New-Item -ItemType Directory -Force -Path "$dist/modification/industrialize" | Out-Null
-New-Item -ItemType Directory -Force -Path "$dist/profiles" | Out-Null
+New-Item -ItemType Directory -Force -Path "$_dist/foundation/lib" | Out-Null
+New-Item -ItemType Directory -Force -Path "$_dist/modification/industrialize" | Out-Null
+New-Item -ItemType Directory -Force -Path "$_dist/profiles" | Out-Null
 
-$launcher = Join-Path $release "launcher.exe"
-$foundation = Join-Path $release "foundation.dll"
-$mod = Join-Path $release "industrialize.dll"
+$_launcher = Join-Path $_release "launcher.exe"
+$_foundation = Join-Path $_release "foundation.dll"
+$_mod = Join-Path $_release "industrialize.dll"
+$_config_path = Join-Path $PSScriptRoot "config.toml"
 
-if (!(Test-Path $launcher)) { throw "launcher.exe not found" }
-if (!(Test-Path $foundation)) { throw "foundation.dll not found" }
-if (!(Test-Path $mod)) { throw "industrialize.dll not found" }
+if (!(Test-Path $_launcher)) { throw "launcher.exe not found" }
+if (!(Test-Path $_foundation)) { throw "foundation.dll not found" }
+if (!(Test-Path $_mod)) { throw "industrialize.dll not found" }
 
-Copy-Item $launcher $dist
-Copy-Item $foundation "$dist/foundation/"
-Copy-Item $mod "$dist/modification/industrialize/"
-Copy-Item "industrialize/mod.toml" "$dist/modification/industrialize/"
+if (!(Test-Path $_config_path)) {
+    $_config_contents = "[graphics]`nwidth = 1280`nheight = 720`nfullscreen = false`nfps_limit = 0`nbrightness = 100`nantialiasing = 2`n"
+    $_utf8 = [System.Text.UTF8Encoding]::new($false)
+    [System.IO.File]::WriteAllText($_config_path, $_config_contents, $_utf8)
+}
 
-Get-ChildItem $release -Filter "*.dll" | Where-Object {
+Copy-Item $_launcher $_dist
+Copy-Item $_foundation "$_dist/foundation/"
+Copy-Item $_mod "$_dist/modification/industrialize/"
+Copy-Item "industrialize/mod.toml" "$_dist/modification/industrialize/"
+Copy-Item $_config_path $_dist
+
+Get-ChildItem $_release -Filter "*.dll" | Where-Object {
     $_.Name -ne "foundation.dll" -and $_.Name -ne "industrialize.dll"
 } | ForEach-Object {
-    Copy-Item $_.FullName "$dist/foundation/lib/"
+    Copy-Item $_.FullName "$_dist/foundation/lib/"
 }
 
 if (Test-Path "industrialize/assets") {
-    Copy-Item "industrialize/assets" "$dist/modification/industrialize/" -Recurse
+    Copy-Item "industrialize/assets" "$_dist/modification/industrialize/" -Recurse
 }
 
-if (Test-Path "config.toml") {
-    Copy-Item "config.toml" $dist
-}
-
-Write-Host "Build completed: $dist"
+Write-Host "Build completed: $_dist"

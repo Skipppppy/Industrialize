@@ -390,11 +390,14 @@ fn _run_game(
 
     let _mods_path = abi_stable::std_types::RString::from(_mods_path.to_string_lossy().to_string());
 
+    let _config_path =
+        abi_stable::std_types::RString::from(_config_path.to_string_lossy().to_string());
+
     let Some(_runtime) = _runtime.as_mut() else {
         return Err("runtime is unavailable".into());
     };
 
-    match _runtime.initialize(_mods_path, _stop_requested.clone()) {
+    match _runtime.initialize(_mods_path, _config_path, _stop_requested.clone()) {
         abi_stable::std_types::RResult::ROk(()) => {}
         abi_stable::std_types::RResult::RErr(_error) => {
             _ipc_state.store(IPC_STOPPED, Ordering::Release);

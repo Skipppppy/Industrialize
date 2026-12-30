@@ -40,12 +40,7 @@ impl runtime_interface for runtime_api_impl {
             });
         };
 
-        match _runtime.initialize(
-            &_path,
-            &_config_path,
-            _stop_requested,
-            _registry,
-        ) {
+        match _runtime.initialize(&_path, &_config_path, _stop_requested, _registry) {
             Ok(()) => RResult::ROk(()),
             Err(_error) => RResult::RErr(runtime_error {
                 _code: 1,

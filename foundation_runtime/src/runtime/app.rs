@@ -1,4 +1,3 @@
-
 use crate::runtime::session::{foundation_game_data, game_session, mod_storage_resource};
 use abi_stable::external_types::RMutex;
 use abi_stable::std_types::RArc;
@@ -99,11 +98,7 @@ impl app_runtime {
             DefaultPlugins
                 .set(WindowPlugin {
                     primary_window: Some(bevy::prelude::Window {
-                        resolution: (
-                            _config.graphics.width,
-                            _config.graphics.height,
-                        )
-                            .into(),
+                        resolution: (_config.graphics.width, _config.graphics.height).into(),
                         mode: _window_mode,
                         ..Default::default()
                     }),
