@@ -1,9 +1,9 @@
 #![allow(non_camel_case_types)]
-use std::ffi::c_void;
 use abi_stable::{
     StableAbi,
     std_types::{RResult, RString},
 };
+use std::ffi::c_void;
 
 pub const _mod_error_initialization: u32 = 1;
 pub const _mod_error_registration: u32 = 2;

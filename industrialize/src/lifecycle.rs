@@ -1,12 +1,12 @@
+use crate::plugin::industrialize_plugin;
 use abi_stable::prefix_type::PrefixTypeTrait;
+use bevy::prelude::App;
 use mod_api::lifecycle::{
     mod_context, mod_error, mod_frame_context, mod_functions, mod_module, mod_module_ref,
     mod_result,
 };
-use bevy::prelude::App;
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use crate::plugin::industrialize_plugin;
 
 pub extern "C" fn _initialize(_context: mod_context) -> mod_result {
     if !_context.is_compatible() {
@@ -50,10 +50,7 @@ pub fn get_mod() -> mod_module_ref {
     .leak_into_prefix()
 }
 
-pub extern "C" fn _register_app(
-    _context: mod_context,
-    _app: *mut c_void,
-) -> mod_result {
+pub extern "C" fn _register_app(_context: mod_context, _app: *mut c_void) -> mod_result {
     if !_context.is_compatible() || _app.is_null() {
         return mod_result::RErr(mod_error::new(
             mod_api::lifecycle::_mod_error_invalid_context,
