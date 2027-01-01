@@ -7,14 +7,14 @@ use bevy::prelude::{
     Added, App, Camera3d, Commands, DefaultPlugins, MessageWriter, PluginGroup, Query, Res, ResMut,
     Resource, Update,
 };
-use bevy_framepace::{FramepacePlugin, FramepaceSettings, Limiter};
 use bevy::render::view::{ColorGrading, ColorGradingGlobal, Msaa};
 use bevy::time::Time;
 use bevy::window::{MonitorSelection, PresentMode, WindowMode, WindowPlugin};
+use bevy_framepace::{FramepacePlugin, FramepaceSettings, Limiter};
 use mod_api::lifecycle::mod_frame_context;
 use sim::config::{GameConfig, GraphicsConfig};
-use std::sync::Arc;
 use std::ffi::c_void;
+use std::sync::Arc;
 
 #[allow(non_camel_case_types)]
 #[derive(Resource)]
@@ -62,24 +62,29 @@ fn _update_mods(
 
     _state._frame_index = _state._frame_index.saturating_add(1);
 
-    let mut _storage = _storage
-        .storage
-        .lock()
-        .unwrap_or_else(|_poisoned| _poisoned.into_inner());
+    let _callbacks = {
+        let _storage = _storage
+            .storage
+            .lock()
+            .unwrap_or_else(|_poisoned| _poisoned.into_inner());
 
-    let _runtime_ids = _storage.runtime_ids_in_load_order();
+        _storage
+            .runtime_ids_in_load_order()
+            .into_iter()
+            .filter_map(|_runtime_id| {
+                let _mod = _storage.get(_runtime_id)?;
+                let _native = _mod.native.as_ref()?;
+                let (_context, _functions) = _native.callback_functions()?;
 
-    for _runtime_id in _runtime_ids {
-        if let Some(_mod) = _storage.get_mut(_runtime_id) {
-            if let Some(_native) = _mod.native.as_mut() {
-                if let Err(_error) = _native.update(_frame) {
-                    bevy::log::error!(
-                        "Native mod {} update failed: {:?}",
-                        _mod.runtime_id.0,
-                        _error
-                    );
-                }
-            }
+                Some((_runtime_id, _context, _functions))
+            })
+            .collect::<Vec<_>>()
+    };
+
+    for (_runtime_id, _context, _functions) in _callbacks {
+        if let abi_stable::std_types::RResult::RErr(_error) = (_functions.update)(_context, _frame)
+        {
+            bevy::log::error!("Native mod {} update failed: {:?}", _runtime_id.0, _error);
         }
     }
 }
@@ -200,23 +205,33 @@ impl app_runtime {
 
         let _app_pointer = (&mut _app as *mut App).cast::<c_void>();
 
-        let mut _storage = _storage
-            .lock()
-        .unwrap_or_else(|_poisoned| _poisoned.into_inner());
-        
-        let _runtime_ids = _storage.runtime_ids_in_load_order();
+        let _callbacks = {
+            let _storage = _storage
+                .lock()
+                .unwrap_or_else(|_poisoned| _poisoned.into_inner());
 
-        for _runtime_id in _runtime_ids {
-            if let Some(_mod) = _storage.get_mut(_runtime_id) {
-                if let Some(_native) = _mod.native.as_mut() {
-                    if let Err(_error) = _native.register_app(_app_pointer) {
-                        bevy::log::error!(
-                            "Native mod {} register_app failed: {:?}",
-                            _mod.runtime_id.0,
-                            _error
-                        );
-                    }
-                }
+            _storage
+                .runtime_ids_in_load_order()
+                .into_iter()
+                .filter_map(|_runtime_id| {
+                    let _mod = _storage.get(_runtime_id)?;
+                    let _native = _mod.native.as_ref()?;
+                    let (_context, _functions) = _native.callback_functions()?;
+
+                    Some((_runtime_id, _context, _functions))
+                })
+                .collect::<Vec<_>>()
+        };
+
+        for (_runtime_id, _context, _functions) in _callbacks {
+            if let abi_stable::std_types::RResult::RErr(_error) =
+                (_functions.register_app)(_context, _app_pointer)
+            {
+                bevy::log::error!(
+                    "Native mod {} register_app failed: {:?}",
+                    _runtime_id.0,
+                    _error
+                );
             }
         }
 

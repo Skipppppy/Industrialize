@@ -1,8 +1,10 @@
 use abi_stable::library::lib_header_from_path;
 use foundation_api::platform::library_filename;
-use mod_api::lifecycle::{mod_context, mod_error, mod_frame_context, mod_module_ref};
-use std::path::{Path, PathBuf};
+use mod_api::lifecycle::{
+    mod_context, mod_error, mod_frame_context, mod_functions, mod_module_ref,
+};
 use std::ffi::c_void;
+use std::path::{Path, PathBuf};
 
 #[allow(non_camel_case_types)]
 pub struct native_mod {
@@ -154,6 +156,14 @@ impl native_mod {
                 Err(native_mod_error::update_failed(_error))
             }
         }
+    }
+
+    pub fn callback_functions(&self) -> Option<(mod_context, mod_functions)> {
+        if !self.initialized || !self.registered {
+            return None;
+        }
+
+        Some((self.context, self.module.functions()))
     }
 }
 
