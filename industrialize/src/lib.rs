@@ -2,3 +2,4 @@
 
 pub mod lifecycle;
 pub mod test;
+pub mod plugin;

@@ -2,7 +2,7 @@
 
 pub const _mod_api_major: u16 = 1;
 pub const _mod_api_minor: u16 = 1;
-pub const _mod_abi_major: u16 = 2;
+pub const _mod_abi_major: u16 = 3;
 pub const _mod_abi_minor: u16 = 0;
 
 pub mod compatibility;

@@ -5,6 +5,7 @@ version.workspace = true
 
 [dependencies]
 abi_stable = "0.11"
+bevy_framepace = "0.23.0"
 foundation_api = { path = "../foundation_api" }
 sim = { path = "../sim" }
 mod_api = { path = "../mod_api" }

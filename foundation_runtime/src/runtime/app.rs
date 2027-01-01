@@ -4,13 +4,17 @@ use abi_stable::std_types::RArc;
 use bevy::app::AppExit;
 use bevy::log::{Level, LogPlugin};
 use bevy::prelude::{
-    App, DefaultPlugins, MessageWriter, PluginGroup, Res, ResMut, Resource, Update,
+    Added, App, Camera3d, Commands, DefaultPlugins, MessageWriter, PluginGroup, Query, Res, ResMut,
+    Resource, Update,
 };
+use bevy_framepace::{FramepacePlugin, FramepaceSettings, Limiter};
+use bevy::render::view::{ColorGrading, ColorGradingGlobal, Msaa};
 use bevy::time::Time;
-use bevy::window::{MonitorSelection, WindowMode, WindowPlugin};
+use bevy::window::{MonitorSelection, PresentMode, WindowMode, WindowPlugin};
 use mod_api::lifecycle::mod_frame_context;
 use sim::config::{GameConfig, GraphicsConfig};
 use std::sync::Arc;
+use std::ffi::c_void;
 
 #[allow(non_camel_case_types)]
 #[derive(Resource)]
@@ -80,6 +84,39 @@ fn _update_mods(
     }
 }
 
+fn _apply_camera_graphics_settings(
+    mut _commands: Commands,
+    _graphics: Res<graphics_config_resource>,
+    mut _cameras: Query<(bevy::prelude::Entity, Option<&mut ColorGrading>), Added<Camera3d>>,
+) {
+    let _samples = match _graphics._graphics.antialiasing {
+        1 => 2,
+        2 => 4,
+        3 => 8,
+        _ => 1,
+    };
+
+    let _exposure = (_graphics._graphics.brightness as f32 / 100.0).log2();
+
+    for (_entity, _color_grading) in &mut _cameras {
+        _commands
+            .entity(_entity)
+            .insert(Msaa::from_samples(_samples));
+
+        if let Some(mut _color_grading) = _color_grading {
+            _color_grading.global.exposure = _exposure;
+        } else {
+            _commands.entity(_entity).insert(ColorGrading {
+                global: ColorGradingGlobal {
+                    exposure: _exposure,
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+        }
+    }
+}
+
 impl app_runtime {
     pub fn run(
         _session: game_session,
@@ -88,10 +125,27 @@ impl app_runtime {
     ) -> Vec<(u64, u32)> {
         let mut _app = App::new();
 
+        let _storage = Arc::clone(&_session.storage);
+
         let _window_mode = if _config.graphics.fullscreen {
             WindowMode::BorderlessFullscreen(MonitorSelection::Current)
         } else {
             WindowMode::Windowed
+        };
+
+        let _present_mode = if _config.graphics.fps_limit == 1 {
+            PresentMode::AutoNoVsync
+        } else {
+            PresentMode::AutoVsync
+        };
+
+        let _limiter = match _config.graphics.fps_limit {
+            2 => Limiter::from_framerate(30.0),
+            3 => Limiter::from_framerate(60.0),
+            4 => Limiter::from_framerate(120.0),
+            5 => Limiter::from_framerate(144.0),
+            6 => Limiter::from_framerate(240.0),
+            _ => Limiter::Off,
         };
 
         _app.add_plugins(
@@ -100,6 +154,7 @@ impl app_runtime {
                     primary_window: Some(bevy::prelude::Window {
                         resolution: (_config.graphics.width, _config.graphics.height).into(),
                         mode: _window_mode,
+                        present_mode: _present_mode,
                         ..Default::default()
                     }),
                     ..Default::default()
@@ -110,6 +165,10 @@ impl app_runtime {
                     ..Default::default()
                 }),
         );
+
+        _app.add_plugins(FramepacePlugin);
+
+        _app.insert_resource(FramepaceSettings { limiter: _limiter });
 
         _app.insert_resource(graphics_config_resource {
             _graphics: _config.graphics.clone(),
@@ -130,7 +189,38 @@ impl app_runtime {
         _app.insert_resource(app_stop_signal { _stop_requested });
         _app.insert_resource(mod_update_state::default());
 
-        _app.add_systems(Update, (_check_stop_signal, _update_mods));
+        _app.add_systems(
+            Update,
+            (
+                _check_stop_signal,
+                _update_mods,
+                _apply_camera_graphics_settings,
+            ),
+        );
+
+        let _app_pointer = (&mut _app as *mut App).cast::<c_void>();
+
+        let mut _storage = _storage
+            .lock()
+        .unwrap_or_else(|_poisoned| _poisoned.into_inner());
+        
+        let _runtime_ids = _storage.runtime_ids_in_load_order();
+
+        for _runtime_id in _runtime_ids {
+            if let Some(_mod) = _storage.get_mut(_runtime_id) {
+                if let Some(_native) = _mod.native.as_mut() {
+                    if let Err(_error) = _native.register_app(_app_pointer) {
+                        bevy::log::error!(
+                            "Native mod {} register_app failed: {:?}",
+                            _mod.runtime_id.0,
+                            _error
+                        );
+                    }
+                }
+            }
+        }
+
+        drop(_storage);
 
         _app.run();
 

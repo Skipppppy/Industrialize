@@ -1,0 +1,16 @@
+(
+    planets: [
+        (
+            id: "test",
+            name: "planet test",
+            seed: 123456,
+            radius: 10000.0,
+        ),
+        (
+            id: "living_planet",
+            name: "living planet, bigger than test planet",
+            seed: 789012,
+            radius: 18000.0,
+        ),
+    ],
+)

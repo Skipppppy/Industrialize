@@ -10,3 +10,4 @@ crate-type = ["cdylib","rlib"]
 mod_api = { path = "../mod_api" }
 abi_stable = "0.11.3"
 sim = { path = "../sim" }
+bevy = "0.20.1"

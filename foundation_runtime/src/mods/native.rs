@@ -1,7 +1,8 @@
-use abi_stable::library::{RootModule, lib_header_from_path};
+use abi_stable::library::lib_header_from_path;
 use foundation_api::platform::library_filename;
 use mod_api::lifecycle::{mod_context, mod_error, mod_frame_context, mod_module_ref};
 use std::path::{Path, PathBuf};
+use std::ffi::c_void;
 
 #[allow(non_camel_case_types)]
 pub struct native_mod {
@@ -24,6 +25,7 @@ pub enum native_mod_error {
     library_path_resolution_failed(String),
     library_path_outside_mod,
     update_failed(mod_error),
+    app_registration_failed(mod_error),
 }
 
 fn _assert_send<T: Send>() {}
@@ -95,6 +97,24 @@ impl native_mod {
             }
             abi_stable::std_types::RResult::RErr(_error) => {
                 Err(native_mod_error::registration_failed(_error))
+            }
+        }
+    }
+
+    pub fn register_app(&mut self, _app: *mut c_void) -> Result<(), native_mod_error> {
+        if !self.initialized || !self.registered || _app.is_null() {
+            return Err(native_mod_error::app_registration_failed(mod_error::new(
+                mod_api::lifecycle::_mod_error_invalid_context,
+                "mod is not initialized or registered, or app pointer is null",
+            )));
+        }
+
+        let _functions = self.module.functions();
+
+        match (_functions.register_app)(self.context, _app) {
+            abi_stable::std_types::RResult::ROk(()) => Ok(()),
+            abi_stable::std_types::RResult::RErr(_error) => {
+                Err(native_mod_error::app_registration_failed(_error))
             }
         }
     }

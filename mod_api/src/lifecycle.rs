@@ -1,5 +1,5 @@
 #![allow(non_camel_case_types)]
-
+use std::ffi::c_void;
 use abi_stable::{
     StableAbi,
     std_types::{RResult, RString},
@@ -60,6 +60,7 @@ pub struct mod_functions {
     pub register: extern "C" fn(mod_context) -> mod_result,
     pub update: extern "C" fn(mod_context, mod_frame_context) -> mod_result,
     pub shutdown: extern "C" fn(mod_context) -> mod_result,
+    pub register_app: extern "C" fn(mod_context, *mut c_void) -> mod_result,
 }
 
 use abi_stable::library::RootModule;
