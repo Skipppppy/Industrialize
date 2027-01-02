@@ -1,0 +1,7 @@
+[graphics]
+width = 1920
+height = 1080
+fullscreen = true
+fps_limit = 0
+brightness = 100
+antialiasing = 2

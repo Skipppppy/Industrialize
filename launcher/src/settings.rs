@@ -1,34 +1,14 @@
 #![allow(non_camel_case_types)]
 #![allow(non_upper_case_globals)]
 use crossterm::event;
-use serde::{Deserialize, Serialize};
-#[derive(Serialize, Deserialize, Clone)]
-pub struct GraphicsOptions {
-    pub _fps_limit: usize,
-    pub _resolution: usize,
-    pub _brightness: u8,
-    pub _antialiasing: usize,
-    pub _fullscreen: bool,
-}
-
-impl Default for GraphicsOptions {
-    fn default() -> Self {
-        Self {
-            _fps_limit: 0,
-            _resolution: 0,
-            _brightness: 100,
-            _antialiasing: 2,
-            _fullscreen: false,
-        }
-    }
-}
+use sim::config::GraphicsConfig;
 
 pub const _fps_options: [&str; 7] = ["VSYNC", "∞", "30", "60", "120", "144", "240"];
 pub const _resolution_options: [&str; 5] =
     ["800x600", "1024x768", "1280x720", "1920x1080", "2560x1440"];
 pub const _antialiasing_options: [&str; 4] = ["OFF", "2x", "4x", "8x"];
 pub const _settings_columns: usize = 3;
-pub fn _get_settings_count(_graphics: &GraphicsOptions) -> usize {
+pub fn _get_settings_count(_graphics: &GraphicsConfig) -> usize {
     _get_settings(_graphics).len()
 }
 
@@ -102,54 +82,66 @@ pub fn _move_selection(
     _next_index
 }
 
-pub fn _change_setting(_graphics: &mut GraphicsOptions, _selected: usize, _direction: i8) {
+pub fn _change_setting(_graphics: &mut GraphicsConfig, _selected: usize, _direction: i8) {
     match _selected {
-        0 => _cycle_index(&mut _graphics._fps_limit, _fps_options.len(), _direction),
-        1 => _cycle_index(
-            &mut _graphics._resolution,
-            _resolution_options.len(),
-            _direction,
-        ),
+        0 => _cycle_index(&mut _graphics.fps_limit, _fps_options.len(), _direction),
+        1 => {
+            let _resolutions = [
+                (800, 600),
+                (1024, 768),
+                (1280, 720),
+                (1920, 1080),
+                (2560, 1440),
+            ];
+            let mut _index = _resolutions
+                .iter()
+                .position(|_resolution| {
+                    _resolution.0 == _graphics.width && _resolution.1 == _graphics.height
+                })
+                .unwrap_or(0);
+            _cycle_index(&mut _index, _resolutions.len(), _direction);
+            (_graphics.width, _graphics.height) = _resolutions[_index];
+        }
         2 => {
             if _direction < 0 {
-                if _graphics._brightness <= 50 {
-                    _graphics._brightness = 150;
+                if _graphics.brightness <= 50 {
+                    _graphics.brightness = 150;
                 } else {
-                    _graphics._brightness -= 25;
+                    _graphics.brightness -= 25;
                 }
-            } else if _graphics._brightness >= 150 {
-                _graphics._brightness = 50;
+            } else if _graphics.brightness >= 150 {
+                _graphics.brightness = 50;
             } else {
-                _graphics._brightness += 25;
+                _graphics.brightness += 25;
             }
         }
         3 => _cycle_index(
-            &mut _graphics._antialiasing,
+            &mut _graphics.antialiasing,
             _antialiasing_options.len(),
             _direction,
         ),
         4 => {
-            _graphics._fullscreen = !_graphics._fullscreen;
+            _graphics.fullscreen = !_graphics.fullscreen;
         }
         _ => {}
     }
 }
 
-pub fn _get_settings(_graphics: &GraphicsOptions) -> Vec<(&'static str, String)> {
+pub fn _get_settings(_graphics: &GraphicsConfig) -> Vec<(&'static str, String)> {
     vec![
-        ("FPS LIMIT", _fps_options[_graphics._fps_limit].to_string()),
+        ("FPS LIMIT", _fps_options[_graphics.fps_limit].to_string()),
         (
             "RESOLUTION",
-            _resolution_options[_graphics._resolution].to_string(),
+            format!("{}x{}", _graphics.width, _graphics.height),
         ),
-        ("BRIGHTNESS", format!("{}%", _graphics._brightness)),
+        ("BRIGHTNESS", format!("{}%", _graphics.brightness)),
         (
             "ANTI-ALIASING",
-            _antialiasing_options[_graphics._antialiasing].to_string(),
+            _antialiasing_options[_graphics.antialiasing].to_string(),
         ),
         (
             "FULLSCREEN",
-            if _graphics._fullscreen { "ON" } else { "OFF" }.to_string(),
+            if _graphics.fullscreen { "ON" } else { "OFF" }.to_string(),
         ),
     ]
 }
@@ -165,7 +157,7 @@ pub fn _cycle_index(_value: &mut usize, _length: usize, _direction: i8) {
 pub fn _draw_settings_menu(
     _frame: &mut ratatui::Frame<'_>,
     _block: &ratatui::widgets::Block<'_>,
-    _graphics: &GraphicsOptions,
+    _graphics: &GraphicsConfig,
     _selected_option: usize,
 ) {
     let _settings = _get_settings(_graphics);

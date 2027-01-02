@@ -1,0 +1,18 @@
+[package]
+name = "foundation"
+edition = "2024"
+version.workspace = true
+
+[dependencies]
+sim = { path = "../sim" }
+mod_api = { path = "../mod_api" }
+foundation_api = { path = "../foundation_api" }
+bevy = { version = "0.20.1", features = ["jpeg"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+semver = "1"
+abi_stable = "0.11"
+
+[lib]
+name = "foundation"
+crate-type = ["cdylib", "rlib"]

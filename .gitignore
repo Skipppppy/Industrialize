@@ -5,3 +5,4 @@ Cargo.lock
 .vs/
 /distribution/
 industrialize-windows-x64.zip
+/release/

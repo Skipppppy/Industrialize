@@ -1,0 +1,16 @@
+[mod]
+id = "industrialize"
+name = "Industrialize"
+version = "0.0.1"
+author = "kmz"
+description = "Base modification(game)"
+type = "hybrid"
+allow_multiple = false
+
+[compatibility]
+foundation = ">=0.0.1,<0.0.2"
+api = "1.1.0"
+abi = "2.0.0"
+
+[native]
+library = "industrialize"
